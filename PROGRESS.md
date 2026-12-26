@@ -1,21 +1,17 @@
-# PrintPe 0.1.0
-## Private local pilot
+# PrintPe 0.1.0 · 26 December 2026
 
-The core workflow is implemented and tested locally. The full Phase 1 field acceptance criteria remain open. No hosted deployment, paid provisioning, repository publication or external communication was performed.
+## Current state
 
-| Milestone | Status | Details |
-| --- | --- | --- |
-| 0–3 · Setup, research, design, source | Implemented | Local Git, original brand and shop illustration, research notes and CI workflow. No Stitch export or hosted repository. |
-| 4 · Firebase | Tested locally | Emulator Auth, Firestore, private Storage, server validation, quotas, transaction claims, heartbeat, cleanup. HTTPS and scheduler adapters written. |
-| 5 · Customer | Tested locally | PDF, JPG, PNG, WebP, multi-file preview, settings, totals, tracking and cancellation. Hindi and Telugu are partial. |
-| 6–7 · Windows | Tested locally | WPF owner app, QR exports and poster, manual counter payments, native PDF rendering, Windows spool submission and explicit reconciliation. Virtual driver only. |
-| 8 · Administration | Implemented | Verified-claim dashboard, summaries, support replies, moderation, audit events. API access control tested. |
-| 9–11 · Security, QA, packaging | Tested locally | See docs/VERIFICATION.md. Installer unsigned. CI workflow not run on GitHub. |
-| 12–13 · Launch and final acceptance | Blocked for hosted field testing | Requires approved hosting, project access, service configuration and a physical shop printer. |
+- Public source at https://github.com/Boltastic/printpe and marketing site at https://printpe-seven.vercel.app. The shorter printpe.vercel.app is unavailable. No installer release or billing changes.
+- Windows defaults to the hosted URL. Start PrintPe.cmd sets the local URL and uses demo-printpe. Use generated documents only. The unsigned x64 installer and checksums stay under artifacts.
+- The master screenshot guides the web and WPF palette, Anton headings, orange corner mark, controls and icons. Desktop registration reserves a unique username. The customer route is /{username}. A poster adds a revocable QR parameter. Existing PP codes remain supported.
 
-## Remaining work and choices
+## Verification
 
-- The pilot uses npm, shared JavaScript domain modules, Next.js route handlers, CSS, and a WPF view model with code-built controls. Firebase is the only data backend. An append-only local journal replaces SQLite. Polling replaces push notifications. The browser keeps successful chunk offsets during the session. It cannot resume after a full reload.
-- No DOCX conversion, Office files, malware scanning, production App Check, full translated interface, device revocation UI, custom printer routing, dark mode or signed updater. Manual updates only. Windows print status depends on driver support. Mixed orientation, margin, copies and duplex behaviour still need hardware checks.
-- The queue and reports show up to 200 recent orders. Admin results are bounded to 100 per collection. Longer history pagination, detailed printer utilisation, PDF reporting, complete activity monitoring, richer shop profiles, advanced release management and accessibility and load audits remain open.
-- Before public use, review rate limits and IAM, isolate untrusted content, configure cleanup and lifecycle monitoring, replace the full-queue poll with incremental updates, verify production email recovery, QR scans from real phones, print hardware and deletion after failures. Keep synthetic files in all current tests.
+- Local Firebase emulators cover registration, duplicate and reserved names, uploads, pricing, checkout, authorization, simulated job states, cleanup and tracking. The browser test exercises a mobile viewport. Windows tests exercised session restore, queue access, QR generation, native rendering and Microsoft Print to PDF.
+- No physical printer, real phone scan or Windows notification was verified. Confirm the entire paid order flow at a real counter before launch.
+
+## Blockers
+
+- Hosted transactions return 503 pending Firebase activation. Configure email/password and anonymous Auth, Firestore, private Storage, rules, indexes, scheduled cleanup and secure Vercel server credentials. Check billing requirements separately. Redeploy and test with authorization. Never commit credentials.
+- The queue and reports cover 200 recent orders. Admin lists cover 100 records. Polling, partial translations, manual updates and session-only upload resume remain. Review rate limits, App Check, file isolation and driver behavior before wider use.

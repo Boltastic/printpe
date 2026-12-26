@@ -20,10 +20,14 @@ public partial class Shell
         var list = orders.ToList(); var done = list.Where(o => o["status"]!.ToString() == "Completed").ToList();
         var docs = done.SelectMany(o => o["docs"]!.AsArray().OfType<JsonNode>()).ToList();
         int Pages(string ink) => docs.Where(d => d["options"]!["ink"]!.ToString() == ink).Sum(d => d["pages"]!.AsArray().Count * (int)d["options"]!["copies"]!);
-        var row = Row(main);
+        var row=new System.Windows.Controls.Primitives.UniformGrid{Columns=4};main.Children.Add(row);int index=0;
         foreach (var (label, value) in new[] { ("Orders", list.Count.ToString()), ("Pending", list.Count(o => o["status"]!.ToString() == "Pending approval").ToString()), ("Completed", done.Count.ToString()), ("Revenue", ShopModel.Money(done.Sum(o => (long)o["total"]!))), ("B&W pages", Pages("bw").ToString()), ("Colour pages", Pages("colour").ToString()), ("Failed", list.Count(o => o["status"]!.ToString() == "Failed").ToString()), ("Printers", PrintEngine.Installed().Length.ToString()) })
         {
-            var card = Card(row, 174); card.Children.Add(Text(label, 14, "#536780")); card.Children.Add(Text(value, 22, "#164DED", true));
+            var card=Card(row);var line=Row(card);
+            var glyphs=new[]{"M4 4H20V20H4Z M8 9H16 M8 14H13","M12 2A10 10 0 1 0 12.01 2M12 6V12L16 15","M4 12L9 17L20 6","M5 4H19M5 9H19M7 4C16 4 16 14 7 14L15 21","M5 3H15L20 8V21H5Z M9 12H16M9 16H15","M12 2Q-4 20 12 22Q28 20 12 2Z","M12 3L22 21H2Z M12 10V14 M12 17V17.1","M6 8V3H18V8M6 17H3V8H21V17H18M6 14H18V21H6Z"};
+            var icon=new System.Windows.Shapes.Path{Data=System.Windows.Media.Geometry.Parse(glyphs[index++]),Width=24,Height=24,Stroke=Brush("#E95700"),StrokeThickness=1.8,StrokeStartLineCap=System.Windows.Media.PenLineCap.Round,StrokeEndLineCap=System.Windows.Media.PenLineCap.Round,StrokeLineJoin=System.Windows.Media.PenLineJoin.Round};
+            line.Children.Add(new Border{Child=icon,Padding=new Thickness(5),Background=Brush("#FFF1E8"),CornerRadius=new CornerRadius(8),Margin=new Thickness(0,0,10,0)});
+            line.Children.Add(Text(label,14,"#222222",true));card.Children.Add(Text(value,25,"#121212",true));
         }
     }
     void Reports()
@@ -48,12 +52,33 @@ public partial class Shell
     }
     void Orders(IEnumerable<JsonNode> orders)
     {
-        if (!orders.Any()) { var empty = Card(main); empty.Children.Add(Text("No orders here yet", 20, "#173D89", true)); empty.Children.Add(Text("New orders appear when customers submit files through your shop QR.")); return; }
-        foreach (var o in orders)
-        {
-            var c = Card(main); var status = o["status"]!.ToString(); var id = o["id"]!.ToString(); var docs = o["docs"]!.AsArray();
-            c.Children.Add(Text(o["pickup"] + "    •    " + status + "     " + ShopModel.Money((long)o["total"]!), 20, "#143FA8", true));
-            c.Children.Add(Text(ShopModel.Date(o).ToString("dd MMM yyyy, hh:mm tt") + " IST     " + o["customer"] + "     " + (o["payment"]!.ToString() == "" ? "Unpaid" : "Paid • " + o["payment"]), 14));
+        var table=Card(main);
+        var header=Row(table);
+        header.Children.Add(Text(tab=="Live orders"?"Live orders":"All orders",18,"#161616",true));
+        var search=new TextBox{Width=210,Padding=new Thickness(8),Margin=new Thickness(28,0,12,10),ToolTip="Search files, pickup codes or customers"};
+        header.Children.Add(search);
+        var filter=new ComboBox{ItemsSource=new[]{"All statuses"}.Concat(orders.Select(x=>x["status"]!.ToString()).Distinct()).ToArray(),SelectedIndex=0,Padding=new Thickness(10,6,10,6),Margin=new Thickness(0,0,0,10)};header.Children.Add(filter);
+        var list=new StackPanel();table.Children.Add(list);
+        void Render(){
+        list.Children.Clear();
+        Grid Line(string[] cells,bool heading){
+          var grid=new Grid{Background=heading?Brush("#F7F7F7"):System.Windows.Media.Brushes.White};
+          int i=0;foreach(var value in cells){
+            grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(new[]{2d,1,1,1,1.4,1.5}[i],GridUnitType.Star)});
+            var label=Text(value,13,heading?"#555555":"#191919",!heading&&i==0);label.Margin=new Thickness(10,9,5,9);
+            Grid.SetColumn(label,i++);grid.Children.Add(label);
+          }return grid;
+        }
+        list.Children.Add(Line(new[]{"Document","Pickup","Files","Price","Received","Status"},true));
+        var results=orders.Where(o=>(filter.SelectedIndex==0||o["status"]!.ToString()==filter.SelectedItem?.ToString())&&o.ToJsonString().Contains(search.Text,StringComparison.OrdinalIgnoreCase)).ToList();
+        if(results.Count==0)list.Children.Add(Text("No matching orders. New submissions will appear here.",14,"#737373"));
+        foreach(var o in results){
+            var status=o["status"]!.ToString();var id=o["id"]!.ToString();var docs=o["docs"]!.AsArray();
+            var summary=Line(new[]{docs[0]!["name"]!.ToString(),o["pickup"]!.ToString(),docs.Count.ToString(),ShopModel.Money((long)o["total"]!),ShopModel.Date(o).ToString("dd MMM, HH:mm"),"● "+status},false);
+            var badge=(TextBlock)summary.Children[5];badge.Foreground=Brush(status=="Completed"||status=="Ready for pickup"?"#11834A":status=="Pending approval"?"#BB6500":"#4E6098");
+            var c=new StackPanel{Margin=new Thickness(30,6,10,12)};
+            list.Children.Add(new Expander{Header=summary,Content=c,HorizontalContentAlignment=HorizontalAlignment.Stretch,BorderBrush=Brush("#EEEEEE"),BorderThickness=new Thickness(0,0,0,1),IsExpanded=tab=="Live orders"});
+            c.Children.Add(Text(o["customer"]+"   "+(o["payment"]!.ToString()==""?"Unpaid":"Paid • "+o["payment"]),14));
             foreach (var d in docs.OfType<JsonNode>())
             {
                 var s = d["options"]!; c.Children.Add(Text(d["name"] + "    /    " + s["paper"] + "    /    " + s["ink"] + "    /    " + s["sides"] + "    /    " + s["copies"] + " copies    /    " + s["range"] + "    /    " + d["sheets"] + " sheets    /    " + ShopModel.Money((long)d["total"]!), 14, "#50607D"));
@@ -91,17 +116,23 @@ public partial class Shell
             if (status == "Sent to printer") Btn(actions, "Mark ready for pickup", () => Change("Ready for pickup"), true);
             if (status == "Ready for pickup") Btn(actions, "Complete pickup", () => Change("Completed"), true);
         }
+        }
+        search.TextChanged+=(_,_)=>Render();filter.SelectionChanged+=(_,_)=>Render();Render();
     }
     static bool Confirm(string message) => MessageBox.Show(message, "PrintPe", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
     async Task RefreshOrders() { model.Orders = (await api.Call("queue")).AsArray(); ShowTab(tab); }
     async Task Preview(JsonNode order)
     {
         var docs = order["docs"]!.AsArray(); var win = new Window { Title = "PrintPe   /   " + order["pickup"], Owner = this, Width = 700, Height = 760, WindowStartupLocation = WindowStartupLocation.CenterOwner };
-        var panel = new DockPanel(); win.Content = panel; var top = new WrapPanel(); DockPanel.SetDock(top, Dock.Top); panel.Children.Add(top);
+        var panel = new DockPanel{Background=Brush("#ECEFF4")}; win.Content = panel; var top = new WrapPanel{Background=Brush("#21232A"),Margin=new Thickness(0,0,0,12)}; DockPanel.SetDock(top, Dock.Top); panel.Children.Add(top);
         var image = new Image { Stretch = System.Windows.Media.Stretch.Uniform }; panel.Children.Add(image);
-        var select = new ComboBox { Width = 580, Padding = new Thickness(10) }; top.Children.Add(select);
+        var select = new ComboBox { Width = 430, Margin=new Thickness(12), Padding = new Thickness(10) }; top.Children.Add(select);
         var pages = docs.SelectMany((d, i) => d!["pages"]!.AsArray().Select(p => (doc: i, page: (int)p!, label: d["name"] + " • Page " + p))).ToList();
         select.ItemsSource = pages.Select(x => x.label).ToList(); select.SelectedIndex = 0;
+        var viewer=new ScrollViewer{Content=null,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+        panel.Children.Remove(image);viewer.Content=image;panel.Children.Add(viewer);image.Width=610;
+        Btn(top,"−",()=>{image.Width=Math.Max(300,image.Width-100);return Task.CompletedTask;});
+        Btn(top,"+",()=>{image.Width=Math.Min(2000,image.Width+100);return Task.CompletedTask;});
         async Task Render()
         {
             try

@@ -16,14 +16,20 @@ public sealed class Api
 {
     readonly HttpClient client = new() { Timeout = TimeSpan.FromMinutes(2) };
     public static readonly string Home = Path.Combine(Environment.GetEnvironmentVariable("PRINTPE_DATA") ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PrintPe", "Data");
-    public static string Origin = (Environment.GetEnvironmentVariable("PRINTPE_URL") ?? "http://127.0.0.1:3000").TrimEnd('/');
+    public static string Origin = (Environment.GetEnvironmentVariable("PRINTPE_URL") ?? "https://printpe-seven.vercel.app").TrimEnd('/');
     static bool Local => new Uri(Origin).IsLoopback;
-    static string Key => Local ? "demo-key" : Environment.GetEnvironmentVariable("PRINTPE_FIREBASE_KEY") ?? "";
+    static string Key=>(Local?"demo-key":Environment.GetEnvironmentVariable("PRINTPE_FIREBASE_KEY")??webKey);
+    static string webKey="";
+    async Task Configure(){
+        if(Key!="")return;
+        var config=await Read(await client.GetAsync(Origin+"/api/config"));
+        webKey=config["apiKey"]!.ToString();
+    }
     string AuthRoot => (Local ? "http://127.0.0.1:9099/" : "https://") + "identitytoolkit.googleapis.com/v1/accounts:";
     string Token = "", Refresh = "";
     DateTime expiry;
     string Vault => Path.Combine(Home, Local ? "demo.bin" : "account.bin");
-    public Api() { Directory.CreateDirectory(Home); if (!Local && (!Origin.StartsWith("https://") || Key == "")) throw new Exception("Set the HTTPS service URL and Firebase web key."); }
+    public Api() { Directory.CreateDirectory(Home); if (!Local && !Origin.StartsWith("https://")) throw new Exception("Set the HTTPS service URL and Firebase web key."); }
     static async Task<JsonNode> Read(HttpResponseMessage r)
     {
         var node = JsonNode.Parse(await r.Content.ReadAsStringAsync())!;
@@ -32,6 +38,7 @@ public sealed class Api
     }
     public async Task SignIn(string email, string password, bool create)
     {
+        await Configure();
         var data = await Read(await client.PostAsJsonAsync(AuthRoot + (create ? "signUp" : "signInWithPassword") + "?key=" + Key, new { email, password, returnSecureToken = true }));
         Token = data["idToken"]!.ToString(); Refresh = data["refreshToken"]!.ToString(); expiry = DateTime.UtcNow.AddMinutes(50);
         if (create && !Local) { await Read(await client.PostAsJsonAsync(AuthRoot + "sendOobCode?key=" + Key, new { requestType = "VERIFY_EMAIL", idToken = Token })); throw new Exception("Open your verification email, then sign in."); }
@@ -48,12 +55,13 @@ public sealed class Api
         }
         Save();
     }
-    public async Task Reset(string email) => await Read(await client.PostAsJsonAsync(AuthRoot + "sendOobCode?key=" + Key, new { requestType = "PASSWORD_RESET", email }));
+    public async Task Reset(string email) {await Configure();await Read(await client.PostAsJsonAsync(AuthRoot + "sendOobCode?key=" + Key, new { requestType = "PASSWORD_RESET", email }));}
     void Save() => File.WriteAllBytes(Vault, ProtectedData.Protect(Encoding.UTF8.GetBytes(Refresh), Encoding.UTF8.GetBytes(Origin), DataProtectionScope.CurrentUser));
     public void Logout() { Token = Refresh = ""; File.Delete(Vault); }
     public bool Restore() { if (!File.Exists(Vault)) return false; Refresh = Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(Vault), Encoding.UTF8.GetBytes(Origin), DataProtectionScope.CurrentUser)); return true; }
     public async Task<JsonNode> Call(string op, object? payload = null)
     {
+        await Configure();
         if (expiry < DateTime.UtcNow && Refresh != "")
         {
             var endpoint = (Local ? "http://127.0.0.1:9099/" : "https://") + "securetoken.googleapis.com/v1/token?key=" + Key;

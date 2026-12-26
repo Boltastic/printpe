@@ -24,9 +24,9 @@ export default async function Page({
         <section className="panel">
           <h2>Set up your print counter</h2>
           <p>
-            This unsigned test build connects to the local PrintPe server by
-            default. Start the server and Firebase emulators on this computer
-            before signing in. Use generated test files only.
+            The Windows app defaults to the hosted site. While cloud setup is
+            pending, use Start PrintPe.cmd from the project folder to run the
+            local pilot with generated test files.
           </p>
           {release.size > 0 && (!process.env.VERCEL || process.env.NEXT_PUBLIC_INSTALLER_URL) ? (
             <>
@@ -39,8 +39,8 @@ export default async function Page({
             </>
           ) : (
             <p>
-              The private pilot is available locally. Check back for public
-              downloads.
+              The installer has not been published yet.{" "}
+              <a href="https://github.com/Boltastic/printpe#readme">View local setup instructions</a>
             </p>
           )}
         </section>

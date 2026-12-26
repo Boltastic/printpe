@@ -273,7 +273,7 @@ export default function Customer({ code }: { code: string }) {
         const result =
           token.current && location.hash
             ? await api("track", { token: token.current })
-            : await api("shop", { code });
+            : await api("shop", { code, qr:new URLSearchParams(location.search).get("qr") });
         if (alive) {
           if (result.pickup) track(result);
           else setShop(result);

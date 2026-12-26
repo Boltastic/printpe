@@ -197,7 +197,7 @@ async function handle(b, header) {
     await db.doc("system/health").get();
     return { mode: dev ? "Local emulators" : "Firebase", version: "0.1.0" };
   }
-  if (op === "shop") return publicShop(await locate(b.code));
+  if (op === "shop") {const shop=await locate(b.code);check(b.qr==null||b.qr===shop.code,"This QR poster has expired.",404);return publicShop(shop);}
   if (op === "release")
     return (await get("system/release")) || { version: "0.1.0" };
   let u;

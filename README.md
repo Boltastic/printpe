@@ -1,6 +1,6 @@
 # PrintPe 0.1.0
 
-A private local pilot for Indian print counters. The web app runs on Next.js and Firebase. The Windows app uses WPF, Windows.Data.Pdf and installed print drivers. No public deployment is implied.
+A print counter pilot for Windows. The [public site](https://printpe-seven.vercel.app) hosts the marketing pages. Hosted registration and ordering await Firebase activation. The desktop app defaults to the hosted site. Use the local launcher below to test against demo-printpe.
 
 ## Run on this PC
 
@@ -33,6 +33,7 @@ For a native check run the following with an unused output name. Only use --virt
 
 ```powershell
 $env:PRINTPE_DATA="$PWD/.tools/qa"
+$env:PRINTPE_URL="http://127.0.0.1:3000"
 ./artifacts/desktop/PrintPe.exe --test .tools/sample.pdf .tools/qa.log --local-api --virtual
 ```
 
