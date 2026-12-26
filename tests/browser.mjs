@@ -2,7 +2,7 @@ import { chromium } from "playwright";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import sharp from "sharp";
-const { code, seller } = JSON.parse(readFileSync(".tools/shop.json", "utf8"));
+const { code, slug, seller } = JSON.parse(readFileSync(".tools/shop.json", "utf8"));
 const origin = "http://127.0.0.1:3000";
 async function owner(op, params = {}) {
   const r = await fetch(origin + "/api", {
@@ -30,7 +30,7 @@ const page = await browser.newPage({
 page.setDefaultTimeout(30000);
 try {
   page.on("pageerror", (e) => console.error(e.message.slice(0, 300)));
-  await page.goto(origin + "/shop/" + code, { timeout: 90000 });
+  await page.goto(origin + "/" + slug, { timeout: 90000 });
   const png = await sharp({
     create: { width: 500, height: 250, channels: 3, background: "#164ded" },
   })

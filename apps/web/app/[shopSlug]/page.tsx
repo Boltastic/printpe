@@ -1,3 +1,4 @@
+import Customer from "../shop/[code]/customer";
 import { Header, Footer, Windows } from "../brand";
 import { notFound, redirect } from "next/navigation";
 import { Support, Status } from "./interactive";
@@ -5,9 +6,9 @@ import release from "../../release.json";
 export default async function Page({
   params,
 }: {
-  params: Promise<{ section: string }>;
+  params: Promise<{ shopSlug: string }>;
 }) {
-  const { section } = await params;
+  const { shopSlug:section } = await params;
   if (["features", "pricing", "faq", "how-it-works"].includes(section))
     redirect("/#" + (section === "how-it-works" ? "how" : section));
   if (section === "contact") redirect("/support");
@@ -27,9 +28,9 @@ export default async function Page({
             default. Start the server and Firebase emulators on this computer
             before signing in. Use generated test files only.
           </p>
-          {release.size > 0 ? (
+          {release.size > 0 && (!process.env.VERCEL || process.env.NEXT_PUBLIC_INSTALLER_URL) ? (
             <>
-              <a className="btn" href="/PrintPe-Setup.exe" download>
+              <a className="btn" href={process.env.NEXT_PUBLIC_INSTALLER_URL || "/PrintPe-Setup.exe"} download>
                 <Windows />
                 Download installer · {(release.size / 1048576).toFixed(1)} MB
               </a>
@@ -38,7 +39,7 @@ export default async function Page({
             </>
           ) : (
             <p>
-              Build the installer with the Windows packaging script to enable
+              The private pilot is available locally. Check back for public
               downloads.
             </p>
           )}
@@ -58,8 +59,8 @@ export default async function Page({
           </li>
         </ol>
         <img
-          src="/desktop.png"
-          alt="PrintPe Desktop sign-in and shop registration screen"
+          src="/dashboard.png"
+          alt="PrintPe order dashboard with printer and queue totals"
           width="1100"
           height="680"
           style={{
@@ -140,7 +141,10 @@ export default async function Page({
       </>
     ),
   };
-  if (!pages[section]) notFound();
+  if (!Object.hasOwn(pages,section)) {
+    if(!/^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/i.test(section))notFound();
+    return <Customer code={section.toLowerCase()}/>;
+  }
   return (
     <>
       <Header />

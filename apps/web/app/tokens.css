@@ -1,0 +1,21 @@
+/* PrintPe master palette. Shared by marketing, shop and operations surfaces. */
+:root{--paper:#f1f1f1;--surface:#fff;--ink:#19191b;--accent:#ff660e;--accent-text:#aa3b00;--edge:#dedede;--soft:10px;--gap:16px;--heading:Anton,Impact,sans-serif;--body:"Inter Variable","Segoe UI",sans-serif}
+@theme inline{--color-printpe:var(--accent);--color-ink:var(--ink);--color-paper:var(--paper);--font-display:var(--heading);--radius-control:var(--soft)}
+body,body:has(.customer),body:has(.tracking),body:has(.login){background:var(--paper);color:var(--ink);font-family:var(--body)}
+body .page{--blue:var(--accent);--line:var(--edge)}
+.page .brand,.customer .brand,.login .brand{font:400 27px var(--heading);color:var(--ink);letter-spacing:-.5px}
+.page .brand i,.customer .brand i,.login .brand i{background:var(--accent)}
+.page h1,.console h1,.login h1{font:400 clamp(30px,4vw,46px)/1.2 var(--heading);letter-spacing:-.015em}
+.page .panel,.stats>div,.customer.tracking,.customer .alertBody{background:var(--surface);border:1px solid var(--edge);box-shadow:0 2px 5px #00000005;border-radius:14px;backdrop-filter:none}
+.page button,.customer button,.customer .alertBody .flex a,.login button{background:var(--ink);border:1px solid var(--ink);color:white;border-radius:var(--soft);font-weight:600}
+.page button.outline,.customer .outline{background:white;border-color:var(--edge);color:var(--ink)}
+.page button:hover,.page .btn:hover,.customer .alertBody .flex a:hover{background:#373737;color:white;border-color:var(--accent)}
+.page input,.page select,.page textarea{border-radius:var(--soft);border-color:var(--edge);color:var(--ink);background:#fff}
+.page input:focus-visible,.page select:focus-visible,.page button:focus-visible{outline:2px solid var(--accent)}
+.page .drop{color:var(--accent-text);border-color:var(--accent);background:#fff9f4;border-radius:14px}
+.page .alertIcon,.stats>div:nth-child(n) span:before{background:#fff1e8;color:var(--accent-text)}
+.page .trackSteps .lit{background:var(--accent)}.page .alertSheet{border:0;box-shadow:none}.page .paper{background:#eaeaea}
+.page svg.lucide,.strip svg.lucide{stroke-linejoin:round;stroke-linecap:round;stroke-width:1.8}
+.page.login{display:block;min-height:0;max-width:470px;background:white;border:1px solid var(--edge);border-radius:16px;color:var(--ink);padding:36px}
+.login .brand{height:auto;background:none;padding:0;align-items:center;justify-content:center}.login h1,.login .panel,.login .error{margin-inline:0}.login h1{font-size:32px}.login .panel{border:0;box-shadow:none}
+.page .tag:not(.good){background:#eee}.page .muted,.page small{color:#585858}

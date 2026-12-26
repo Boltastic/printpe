@@ -382,7 +382,10 @@ export default function Customer({ code }: { code: string }) {
     update(copy);
   }
   return (
-    <main className="page" lang={["en", "hi", "te"][lang]}>
+    <main
+      className={order ? "page customer tracking" : "page customer"}
+      lang={["en", "hi", "te"][lang]}
+    >
       <div className="row">
         <Brand />
         <select
@@ -404,38 +407,66 @@ export default function Customer({ code }: { code: string }) {
         </div>
       )}
       {order ? (
-        <section className="panel" aria-live="polite">
-          <small>{t[11]}</small>
-          <div className="receipt">{order.pickup}</div>
-          <h2>{order.status === "Ready for pickup" ? t[20] : order.status}</h2>
-          <p>
-            {rupees(order.total)} · {order.paid ? "Paid" : t[8]}
-          </p>
-          <p>Keep this page open for updates. Show your code at the counter.</p>
-          <div className="flex">
-            {order.status === "Pending approval" && !order.paid && (
-              <button
-                className="outline"
-                onClick={async () => {
-                  try {
-                    track(await api("cancel", { token: token.current }));
-                  } catch (e: any) {
-                    fail(e.message);
-                  }
+        <section className="panel alertSheet" aria-live="polite">
+          <h3>{t[19]}</h3>
+          <div className="alertBody">
+            <div className="alertIcon">
+              <Printer />
+            </div>
+            <small>{t[11]}</small>
+            <div className="receipt">{order.pickup}</div>
+            <h2>
+              {order.status === "Ready for pickup" ? t[20] : order.status}
+            </h2>
+            <p>
+              {rupees(order.total)} · {order.paid ? "Paid" : t[8]}
+            </p>
+            <div className="trackSteps">
+              {["Rejected", "Cancelled", "Expired", "Failed"].includes(
+                order.status,
+              )
+                ? null
+                : [
+                    "Pending approval",
+                    "Printing",
+                    "Sent to printer",
+                    "Ready for pickup",
+                    "Completed",
+                  ].map((label, i, arr) => (
+                    <i
+                      key={label}
+                      className={i <= arr.indexOf(order.status) ? "lit" : ""}
+                    />
+                  ))}
+            </div>
+            <p className="hint">
+              Keep this page open for updates. Show your code at the counter.
+            </p>
+            <div className="flex">
+              {order.status === "Pending approval" && !order.paid && (
+                <button
+                  className="outline"
+                  onClick={async () => {
+                    try {
+                      track(await api("cancel", { token: token.current }));
+                    } catch (e: any) {
+                      fail(e.message);
+                    }
+                  }}
+                >
+                  {t[10]}
+                </button>
+              )}
+              <a
+                href={(code.startsWith("PP")?"/shop/":"/") + code}
+                onClick={() => {
+                  location.assign((code.startsWith("PP")?"/shop/":"/") + code);
+                  location.reload();
                 }}
               >
-                {t[10]}
-              </button>
-            )}
-            <a
-              href={"/shop/" + code}
-              onClick={() => {
-                location.assign("/shop/" + code);
-                location.reload();
-              }}
-            >
-              New order
-            </a>
+                New order
+              </a>
+            </div>
           </div>
         </section>
       ) : shop ? (

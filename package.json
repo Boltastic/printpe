@@ -13,6 +13,7 @@
   "dependencies": {
     "@fontsource-variable/inter": "^5",
     "@fontsource-variable/manrope": "^5",
+    "@fontsource/anton": "^6.0.0",
     "firebase": "^13.5.1",
     "firebase-admin": "^14.7.0",
     "lucide-react": "latest",

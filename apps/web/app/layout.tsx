@@ -1,6 +1,10 @@
+import "./style.css";
+import "./sketch.css";
+import "@fontsource/anton/latin.css";
+import "./tokens.css";
 import "@fontsource-variable/manrope";
 import "@fontsource-variable/inter";
-import "./style.css";
+
 export const metadata = {
   title: "PrintPe · Scan. Upload. Print.",
   description: "QR-based printing for local print shops across India.",

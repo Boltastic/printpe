@@ -1,3 +1,10 @@
+
+import {
+  MousePointer2,
+  LockKeyhole,
+  Zap,
+  Image as Picture,
+} from "lucide-react";
 import { Header, Footer, Windows } from "./brand";
 import {
   QrCode,
@@ -41,56 +48,45 @@ export default function Home() {
     <>
       <Header />
       <main>
-        <section className="hero wrap">
-          <div className="pitch">
-            <div className="eyebrow">
-              <span className="flag" aria-hidden />
-              Made for Indian print shops
-            </div>
+        <section className="poster">
+          <div className="composition">
             <h1>
-              Scan. Upload.
-              <br />
-              <span>
-                Print.
-                <svg
-                  viewBox="0 0 260 24"
-                  preserveAspectRatio="none"
-                  aria-hidden
-                >
-                  <path
-                    d="M5 17Q100 -2 251 11Q142 8 42 21"
-                    stroke="#ffbf09"
-                    strokeWidth="7"
-                    strokeLinecap="round"
-                    fill="#ffbf09"
-                  />
-                </svg>
-              </span>
+              Printing <span>made</span> <em>effortless.</em>
             </h1>
-            <p>
-              Turn your shop’s QR code into a live print queue. Customers upload
-              from their phones, and you print from your Windows PC.
-            </p>
-            <div className="actions">
-              <a className="btn" href="/download">
-                <Windows />
-                Download for Windows
-              </a>
-              <a className="btn outline" href="#how">
-                How it works <ArrowRight size={19} />
-              </a>
+            <div className="filefan" aria-hidden="true">
+              <i>
+                JPG
+                <Picture />
+              </i>
+              <i>JPG</i>
+              <i>PDF</i>
+              <i>PNG</i>
+              <i>PDF</i>
+              <i>
+                <Picture />
+              </i>
+              <b />
+              <MousePointer2 />
             </div>
-            <div className="note">
-              <Check size={16} />
-              Free during pilot <i /> Windows 10 & 11
+            <div className="switchArt" aria-hidden="true" />
+            <div className="secureArt" aria-hidden="true">
+              <i>
+                <Zap />
+              </i>
+              <i />
+              <i>
+                <LockKeyhole />
+              </i>
             </div>
           </div>
-          <img
-            className="store"
-            src="/shop.png"
-            alt="A customer scans the QR code at a neighbourhood PrintPe shop"
-            fetchPriority="high"
-          />
+          <p>
+            Customers scan your QR and upload files. You manage every order from
+            one Windows print queue.
+          </p>
+          <a className="btn start" href="/download">
+            <Windows />
+            Download for Windows
+          </a>
         </section>
         <div className="strip">
           <div className="wrap">

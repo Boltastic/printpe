@@ -2,7 +2,7 @@ import { copyFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 const require = createRequire(import.meta.url);
-copyFileSync(
+if(!process.env.VERCEL || process.env.VERCEL_ENV) copyFileSync(
   require.resolve("pdfjs-dist/build/pdf.worker.min.mjs"),
   path.join(import.meta.dirname, "public/pdf.worker.min.mjs"),
 );

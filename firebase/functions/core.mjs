@@ -1,4 +1,4 @@
-import { initializeApp, getApps } from "firebase-admin/app";
+import { initializeApp, getApps, cert } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
@@ -29,6 +29,7 @@ export function init(local) {
     initializeApp(
       {
         projectId,
+        ...(!local && process.env.FIREBASE_SERVICE_ACCOUNT_JSON ? {credential:cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON))}:{}),
         storageBucket: local
           ? "demo-printpe.appspot.com"
           : "printpe1529.firebasestorage.app",
@@ -56,12 +57,26 @@ function publicShop(s) {
     name: s.name,
     address: s.address,
     code: s.code,
+    slug: s.slug || null,
     rates: s.rates,
     version: s.version,
     online: !!(s.accepting && !s.suspended && s.heartbeat > Date.now() - 90000),
   };
 }
+const reserved = new Set("admin api shop support contact status features pricing faq download privacy terms how-it-works release-notes login register printpe settings dashboard uploads account www help assets".split(" "));
+function username(value){
+ const slug=z.string().trim().toLowerCase().parse(value);
+ check(/^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/.test(slug)&&!reserved.has(slug)&&!/^pp[a-f0-9]{10}$/.test(slug),"Choose 3–32 letters or numbers, with optional internal hyphens. This address may be reserved.",400);
+ return slug;
+}
 async function locate(code) {
+  if(typeof code==="string"&&!/^PP[A-F0-9]{10}$/.test(code)){
+    const slug=username(code), link=await get("usernames/"+slug);
+    check(link,"Shop link not found",404);
+    const s=await get("shops/"+link.shop);
+    check(s?.slug===slug,"Shop link not found",404);
+    return s;
+  }
   const link = await get("codes/" + id.parse(code));
   check(link, "Shop link not found", 404);
   const s = await get("shops/" + link.shop);
@@ -365,7 +380,7 @@ async function handle(b, header) {
         check(
           publicShop(shop).online &&
             shop.version === s.version &&
-            shop.code === b.code,
+            shop.code === s.code && shop.slug === s.slug,
           "Shop availability or pricing changed.",
           409,
         );
@@ -443,11 +458,16 @@ async function handle(b, header) {
   const shopRef = db.doc("shops/" + uid);
   if (op === "register" || op === "rotate") {
     const code = "PP" + randomBytes(5).toString("hex").toUpperCase();
+    const slug=op==="register"?username(b.slug??code.toLowerCase()+"-shop"):null;
     await db.runTransaction(async (t) => {
       const prev = (await t.get(shopRef)).data();
       if (op === "register") {
         check(!prev, "Shop already registered.", 409);
+        const alias=db.doc("usernames/"+slug);
+        check(!(await t.get(alias)).exists,"Website username is taken.",409);
+        t.create(alias,{shop:uid});
         t.create(shopRef, {
+          slug,
           ...profile.parse(b),
           id: uid,
           created: now,
@@ -465,12 +485,23 @@ async function handle(b, header) {
       }
       t.create(db.doc("codes/" + code), { shop: uid });
     });
-    return { code };
+    return { code,slug };
   }
   const s = (await shopRef.get()).data();
   if (op === "me" && !s) return { registered: false };
   check(s && !s.suspended, "Shop unavailable");
   if (op === "me") return { ...s, registered: true };
+  if(op==="username"){
+    const slug=username(b.slug);
+    await db.runTransaction(async t=>{
+      const alias=db.doc("usernames/"+slug);
+      const current=(await t.get(shopRef)).data();
+      check(current&&!current.suspended&&!current.slug,"Website username already set.",409);
+      check(!(await t.get(alias)).exists,"Website username is taken.",409);
+      t.create(alias,{shop:uid});t.update(shopRef,{slug});
+    });
+    return {slug};
+  }
   if (op === "settings") {
     await shopRef.update({
       ...profile.parse(b),

@@ -2,7 +2,7 @@ import { Download, Menu, ArrowUpRight } from "lucide-react";
 export function Brand() {
   return (
     <a className="brand" href="/">
-      <img src="/mark.svg" width="42" height="42" alt="" />
+      <i aria-hidden="true" />
       Print<span>Pe</span>
     </a>
   );
@@ -35,8 +35,7 @@ export function Header() {
         <Brand />
         <div className="links">{links}</div>
         <a className="btn small" href="/download">
-          <Download size={18} />
-          Download app
+          Download
         </a>
         <details className="mobile">
           <summary aria-label="Navigation">

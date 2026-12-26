@@ -19,9 +19,9 @@ export default function Dashboard() {
     }
   }
   return (
-    <main className="page">
+    <main className={data ? "page console" : "page console login"}>
       <Brand />
-      <h1>Administration</h1>
+      <h1>{data ? "Shop management" : "Administrator sign in"}</h1>
       {error && (
         <p role="alert" className="error">
           {error}
@@ -67,6 +67,29 @@ export default function Dashboard() {
             </button>
           </div>
           <p>Most recent 100 records per category</p>
+          <div className="stats">
+            {[
+              ["Registered shops", data.shops.length],
+              ["Online", data.shops.filter((s: any) => s.online).length],
+              ["Orders", data.orders.length],
+              [
+                "Failed",
+                data.orders.filter((o: any) => o.status === "Failed").length,
+              ],
+              ["Devices", data.shops.filter((s: any) => s.device).length],
+              ["Suspended", data.shops.filter((s: any) => s.suspended).length],
+              ["Support requests", data.tickets.length],
+              [
+                "Open tickets",
+                data.tickets.filter((t: any) => !t.reply).length,
+              ],
+            ].map(([label, n]) => (
+              <div key={label}>
+                <span>{label}</span>
+                <strong>{n}</strong>
+              </div>
+            ))}
+          </div>
           <section className="panel">
             <h2>
               {data.shops.length} shops ·{" "}
@@ -83,9 +106,12 @@ export default function Dashboard() {
               MB in active uploads
             </p>
             {data.shops.map((s: any) => (
-              <div key={s.id} className="row">
+              <div key={s.id} className="row merchant">
                 <p>
-                  <b>{s.name}</b> · {s.online ? "Online" : "Offline"}
+                  <b>{s.name}</b> ·{" "}
+                  <span className={s.online ? "tag good" : "tag"}>
+                    {s.online ? "Online" : "Offline"}
+                  </span>
                   <br />
                   {s.code} · {s.device}
                 </p>

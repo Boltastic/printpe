@@ -68,7 +68,11 @@ const profile = {
   owner: "Test owner",
   address: "Test counter, Hyderabad",
 };
-const { code } = await call("register", profile, seller);
+const slug="sunoxerox-"+randomUUID().slice(0,8);
+const {code}=await call("register",{...profile,slug},seller);
+await call("register",{...profile,slug:slug.toUpperCase()},b.idToken,409);
+await call("register",{...profile,slug:"admin"},b.idToken,400);
+assert.equal((await call("shop",{code:slug})).code,code);
 await call("register", profile, b.idToken);
 assert.equal((await call("shop", { code })).online, false);
 await call("heartbeat", { device: "Test runner", accepting: true }, seller);
@@ -81,7 +85,7 @@ const data = Buffer.from(await pdf.save());
 writeFileSync(".tools/sample.pdf", data);
 writeFileSync(
   ".tools/shop.json",
-  JSON.stringify({ code, seller, email: a.email, password: a.password }),
+  JSON.stringify({ code, slug, seller, email: a.email, password: a.password }),
 );
 const options = {
   range: "all",
