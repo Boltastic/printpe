@@ -1,0 +1,50 @@
+name: Verify private pilot
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      NEXT_PUBLIC_USE_EMULATORS: 'true'
+      NEXT_PUBLIC_FIREBASE_API_KEY: demo-key
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm install --global firebase-tools@16
+      - name: Test trusted operations, Firebase rules and checkout
+        shell: pwsh
+        run: |
+          Start-Process -FilePath node.exe -ArgumentList 'node_modules/next/dist/bin/next start apps/web --hostname 127.0.0.1' -WindowStyle Hidden
+          firebase emulators:exec --project demo-printpe --only "auth,firestore,storage" "node tests/integration.mjs && node tests/browser.mjs"
+      - name: Package desktop
+        shell: pwsh
+        run: |
+          $env:PATH += ";"+${env:ProgramFiles(x86)}+"\Inno Setup 6"
+          ./scripts/package.ps1
+          $test=Start-Process -FilePath artifacts/desktop/PrintPe.exe -ArgumentList '--test .tools/sample.pdf .tools/native.log' -PassThru -Wait -WindowStyle Hidden
+          if ($test.ExitCode) { throw (Get-Content .tools/native.log -Raw) }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PrintPe-private-pilot
+          path: |
+            artifacts/PrintPe-Setup.exe
+            artifacts/SHA256SUMS.txt
+          retention-days: 7

@@ -1,0 +1,19 @@
+.tools/
+.next/
+node_modules/
+bin/
+obj/
+*.tsbuildinfo
+*.log
+.env*
+!.env.example
+*.local
+artifacts/
+.firebase/
+apps/web/public/*.exe
+apps/web/public/pdf.worker.min.mjs
+*.user
+*serviceAccount*.json
+*-adminsdk-*.json
+*.pfx
+/# PROJECT PRINTPE.txt

@@ -1,0 +1,2 @@
+# After the private pilot
+First verify field reliability and cost. Extend the order model using versioned line items for binding, lamination, paper stock and other services. Add separate shop discovery and consent-aware listings before considering delivery. Keep settlements, refunds, marketplace fees and online payments behind future business approvals. Later work can add branch roles, inventory, student document tools and mobile clients. None of these services is active.

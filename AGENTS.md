@@ -1,0 +1,3 @@
+# Working in PrintPe
+Keep test work on demo-printpe. The untracked apps/web/.env.local is local configuration. Do not stage it, test accounts, credentials, logs, uploaded files or build output. The original brief stays outside source control. Keep cloud deployment, billing and release publication separate from development. Run the checks in README before a release. Use D: for tool caches and temporary files on this machine. Never send test jobs to a physical printer without owner approval.
+The trusted domain logic is in firebase/functions/core.mjs. apps/web/app/api/route.ts and firebase/functions/index.mjs are adapters. Pricing is shared with the browser. Desktop sources live in apps/desktop. Update PROGRESS.md with verified results and limitations.
