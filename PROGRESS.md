@@ -2,6 +2,8 @@
 
 ## Windows test release
 
+- [GitHub prerelease](https://github.com/Boltastic/printpe/releases/tag/v0.2.0-beta.1) published from 84f5138. The production homepage and download route served the new build over HTTPS. The hosted config endpoint still returns 503 pending a server identity. Shop page routing alone does not establish hosted ordering.
+
 - The latest execution order specifies counter payments and operator approval for Phase 1. No automatic UPI verification or automatic live print dispatch. No new billing.
 - Direct encrypted WebRTC transfer, DPAPI local files, shop search by city and name, seven-day invitations, QR revocation, availability, per-paper surcharges, Windows queue, report PDF and A4 poster export. Local simple text DOCX and TXT conversion requires approval. Export complex Office files as PDF first.
 - Use Start PrintPe.cmd with demo-printpe and generated files. The installer includes .NET and requires WebView2. Production defaults to https://printpe-seven.vercel.app.

@@ -1,5 +1,7 @@
 # PrintPe 0.2.0 · Windows test build
 
+[Windows installer and SHA-256](https://github.com/Boltastic/printpe/releases/tag/v0.2.0-beta.1) · [Pilot status and limitations](PROGRESS.md)
+
 A print counter pilot for Windows. The [public site](https://printpe-seven.vercel.app) hosts the marketing pages. Hosted registration and ordering await Firebase activation. The desktop app defaults to the hosted site. Use the local launcher below to test against demo-printpe.
 
 ## Run on this PC
