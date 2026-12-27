@@ -5,6 +5,7 @@ export const ratesSchema = z.object({
   colour: money,
   bwDuplex: money,
   colourDuplex: money,
+  extraPerSheet:z.object({A4:money.optional(),A3:money.optional(),A5:money.optional(),Letter:money.optional(),Legal:money.optional()}).optional(),
   minimum: money,
   maxCopies: z.number().int().min(1).max(99),
   maxMB: z.number().int().min(1).max(50),
@@ -80,7 +81,7 @@ export function quote(count, options, rates) {
     pages,
     sheets,
     sides: sides * s.copies,
-    total: sheets * r[s.ink + (duplex ? "Duplex" : "")],
+    total: sheets * (r[s.ink + (duplex ? "Duplex" : "")] + (r.extraPerSheet?.[s.paper] || 0)),
   };
 }
 export function totalFor(lines, rates) {

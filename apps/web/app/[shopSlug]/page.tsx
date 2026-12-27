@@ -3,6 +3,11 @@ import { Header, Footer, Windows } from "../brand";
 import { notFound, redirect } from "next/navigation";
 import { Support, Status } from "./interactive";
 import release from "../../release.json";
+export async function generateMetadata({params}:{params:Promise<{shopSlug:string}>}){
+  const {shopSlug}=await params;
+  return {title:shopSlug.replace(/-/g," ").replace(/^./,c=>c.toUpperCase())+" · PrintPe",
+    description:"PrintPe · Scan, review and print at your local shop."};
+}
 export default async function Page({
   params,
 }: {
@@ -11,14 +16,14 @@ export default async function Page({
   const { shopSlug:section } = await params;
   if (["features", "pricing", "faq", "how-it-works"].includes(section))
     redirect("/#" + (section === "how-it-works" ? "how" : section));
-  if (section === "contact") redirect("/support");
+  if (section === "contact" || section === "help" || section === "help-centre") redirect("/support");
   if (section === "release-notes") redirect("/download#release");
   const pages: Record<string, React.ReactNode> = {
     download: (
       <>
         <h1>PrintPe for Windows</h1>
         <p>
-          Private pilot · Version 0.1.0 · Windows 10 (2004 or later) and Windows
+          Private pilot · Version 0.2.0 · Windows 10 (2004 or later) and Windows
           11, 64-bit
         </p>
         <section className="panel">
@@ -72,7 +77,7 @@ export default async function Page({
         />
         <h2 id="release">Release notes</h2>
         <p>
-          0.1.0 introduces shop QR codes, PDF and image uploads, counter
+          0.2.0 introduces shop QR codes, PDF and image uploads, counter
           payments and Windows queue submission. Physical printer compatibility
           and mobile-data access are awaiting field tests.
         </p>
@@ -106,13 +111,13 @@ export default async function Page({
         <h1>Document privacy</h1>
         <p>
           PrintPe uses an anonymous browser identity to track your order. The
-          shop receives your files, print settings, pickup code and any name you
-          enter. Anyone operating the shop computer may see the printout.
+          shop receives your files, print settings and pickup code. Files you
+          send directly are encrypted in transit and protected locally on Windows. Anyone operating the shop computer may see the printout.
         </p>
         <h3>How long files stay</h3>
         <p>
           Completion, cancellation and rejection trigger a deletion request.
-          Unfinished orders expire after 24 hours when scheduled cleanup runs.
+          Unpaid orders expire after 30 minutes. A disconnected PC cleans up on reconnection or restart. Unfinished paid orders have a 24-hour limit.
           Service interruptions can delay removal. Windows printer queues,
           physical copies, backups and local browser history are outside this
           cleanup.

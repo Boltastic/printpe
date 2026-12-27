@@ -1,13 +1,14 @@
+param([ValidateSet('desktop','receiver')][string]$DesktopFolder='desktop')
 $ErrorActionPreference='Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 if(!(Test-Path design/branding/printpe.ico)){
   node scripts/icon.mjs
   if ($LASTEXITCODE) { throw 'Icon build failed' }
 }
-dotnet publish apps/desktop -c Release -r win-x64 --self-contained true -o artifacts/desktop
+dotnet publish apps/desktop -c Release -r win-x64 --self-contained true -o "artifacts/$DesktopFolder"
 if ($LASTEXITCODE) { throw 'Publish failed' }
 $compiler=if(Test-Path .tools/inno/tools/ISCC.exe){'.tools/inno/tools/ISCC.exe'}else{'ISCC.exe'}
-& $compiler /Qp installer/PrintPe.iss
+& $compiler /Qp "/DDesktopFolder=$DesktopFolder" installer/PrintPe.iss
 if ($LASTEXITCODE) { throw 'Installer failed' }
 $setup=Get-Item artifacts/PrintPe-Setup.exe
 $hash=(Get-FileHash -LiteralPath $setup.FullName -Algorithm SHA256).Hash

@@ -1,7 +1,10 @@
+#ifndef DesktopFolder
+#define DesktopFolder "desktop"
+#endif
 [Setup]
 AppId={{661460BF-D53F-4969-9C7D-07A430490F28}
 AppName=PrintPe
-AppVersion=0.1.0
+AppVersion=0.2.0
 AppPublisher=PrintPe
 DefaultDirName={localappdata}\Programs\PrintPe
 DefaultGroupName=PrintPe
@@ -21,12 +24,12 @@ CreateUninstallRegKey=not IsTestInstall
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=no
-VersionInfoVersion=0.1.0.0
+VersionInfoVersion=0.2.0.0
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 Name: "startup"; Description: "Launch PrintPe on sign-in"; Flags: unchecked
 [Files]
-Source: "..\artifacts\desktop\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\artifacts\{#DesktopFolder}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [Icons]
 Name: "{group}\PrintPe"; Filename: "{app}\PrintPe.exe"; Check: not IsTestInstall
 Name: "{userdesktop}\PrintPe"; Filename: "{app}\PrintPe.exe"; Tasks: desktopicon

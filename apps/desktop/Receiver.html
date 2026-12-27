@@ -1,0 +1,68 @@
+<!doctype html><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; img-src blob:">
+<script>
+const sessions=new Map();
+const post=value=>chrome.webview.postMessage(value);
+async function receive({key,offer,files,local}){
+  const pc=new RTCPeerConnection({iceServers:local?[]:[{urls:"stun:stun.l.google.com:19302"}]});
+  let channel, index=0, bytes, offset, digest, finished=false;
+  const close=()=>{
+    if(finished)return;
+    finished=true;
+    sessions.delete(key);
+    pc.close();
+    post({key,type:"closed"});
+  };
+  const result=ok=>{
+    if(channel?.readyState==="open")channel.send(ok?"saved":"invalid");
+    setTimeout(close,1000);
+  };
+  sessions.set(key,result);
+  setTimeout(close,170000);
+  pc.ondatachannel=e=>{
+    if(channel || e.channel.label!=="printpe"){close();return}
+    channel=e.channel;
+    channel.binaryType="arraybuffer";
+    channel.onclose=close;
+    channel.onmessage=({data})=>{
+      try{
+        const file=files[index];
+        if(!file) throw Error();
+        if(!bytes){
+          if(typeof data!=="string" || !/^[a-f0-9]{64}$/.test(data))throw Error();
+          digest=data;
+          bytes=new Uint8Array(file.size);
+          offset=0;
+          return;
+        }
+        if(!(data instanceof ArrayBuffer)||!data.byteLength||data.byteLength>16384)throw Error();
+        bytes.set(new Uint8Array(data),offset);
+        offset+=data.byteLength;
+        if(offset===bytes.length){
+          const payload=bytes;
+          bytes=null;
+          const n=index++;
+          for(let i=0;i<payload.length;i+=196608){
+            const slice=payload.subarray(i,i+196608);
+            let text="";
+            for(let j=0;j<slice.length;j+=8192)text+=String.fromCharCode(...slice.subarray(j,j+8192));
+            post({type:"block",key,n,digest,data:btoa(text)});
+          }
+        }
+      }catch{close()}
+    };
+  };
+  try{
+    await pc.setRemoteDescription({type:"offer",sdp:offer});
+    await pc.setLocalDescription(await pc.createAnswer());
+    const end=Date.now()+5000;
+    while(pc.iceGatheringState!=="complete" && Date.now()<end)await new Promise(r=>setTimeout(r,60));
+    post({type:"answer",key,answer:pc.localDescription.sdp});
+  }catch{close()}
+}
+chrome.webview.addEventListener("message",({data})=>{
+  if(data.offer) receive(data);
+  else sessions.get(data.key)?.(data.ok);
+});
+post({type:"ready"});
+</script>

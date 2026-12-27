@@ -1,0 +1,31 @@
+import {chromium} from "playwright";
+import {zipSync,strToU8} from "fflate";
+import {readFileSync} from "node:fs";
+import assert from "node:assert/strict";
+const {slug,seller}=JSON.parse(readFileSync(".tools/shop.json","utf8"));
+const base="http://127.0.0.1:3000";
+const heartbeat=await fetch(base+"/api",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+seller},body:JSON.stringify({op:"heartbeat",accepting:true,device:"Local QA"})});
+assert.equal(heartbeat.status,200);
+const browser=await chromium.launch({channel:"msedge",headless:true});
+try{
+ const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true});
+ await page.goto(base);
+ await page.getByLabel("Shop name or username").fill(slug);
+ await page.getByLabel("City",{exact:true}).fill("Hyderabad");
+ await page.getByRole("button",{name:"Find shops"}).click();
+ await page.locator("#find a").first().click();
+ await page.waitForURL(base+"/"+slug);
+ const docx=(xml)=>({name:"example.docx",mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",buffer:Buffer.from(zipSync({"word/document.xml":strToU8('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+xml+'</w:body></w:document>')}))});
+ const input=page.locator("input[type=file]");
+ await input.setInputFiles(docx("<w:object/>"));
+ await page.getByText(/original formatting/).waitFor();
+ await input.setInputFiles(docx("<w:p><w:r><w:t>Generated text only</w:t></w:r></w:p>"));
+ await page.getByText(/example.docx.pdf/).first().waitFor();
+ await page.waitForFunction(()=>document.querySelector("canvas")?.width>100);
+ await page.getByRole("button",{name:"Review order"}).click();
+ const submit=page.getByRole("button",{name:"Submit order"});
+ assert.ok(await submit.isDisabled());
+ await page.getByLabel(/I approve/).check();
+ assert.ok(await submit.isEnabled());
+ console.log("PASS mobile shop search, DOCX conversion, object rejection, preview and approval");
+}finally{await browser.close()}

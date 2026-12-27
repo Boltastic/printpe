@@ -64,12 +64,26 @@ const a = await user(true),
 const seller = a.idToken,
   c = client.idToken;
 const profile = {
+  city: "Hyderabad",
   name: "PrintPe test shop",
   owner: "Test owner",
   address: "Test counter, Hyderabad",
 };
 const slug="sunoxerox-"+randomUUID().slice(0,8);
-const {code}=await call("register",{...profile,slug},seller);
+await call("invite",{},seller,403);
+const {code:invite}=await call("invite",{},admin.idToken);
+assert.equal((await call("available",{slug},seller)).available,true);
+const {code}=await call("register",{...profile,slug,invite},seller);
+await call("register",{...profile,slug:slug+"-b",invite},b.idToken,403);
+assert.equal((await call("available",{slug},seller)).available,false);
+const found=await call("search",{city:" HYDERABAD ",query:slug},c);
+assert.equal(found[0].slug,slug);
+assert.equal(found[0].owner,undefined);
+assert.equal(found[0].online,false);
+assert.deepEqual(await call("search",{city:"Delhi",query:slug},c),[]);
+await call("heartbeat",{device:"Printer test",accepting:true,printerReady:false},seller);
+assert.equal((await call("shop",{code})).reason,"Printer unavailable");
+console.log("Invitation redemption, username availability, city search and printer availability passed");
 await call("register",{...profile,slug:slug.toUpperCase()},b.idToken,409);
 await call("register",{...profile,slug:"admin"},b.idToken,400);
 assert.equal((await call("shop",{code:slug})).code,code);

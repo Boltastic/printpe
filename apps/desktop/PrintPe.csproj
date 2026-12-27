@@ -6,11 +6,13 @@
 <UseWPF>true</UseWPF>
 <UseWindowsForms>true</UseWindowsForms>
 <Nullable>enable</Nullable>
-<Version>0.1.0</Version>
+<Version>0.2.0</Version>
 <ApplicationIcon>../../design/branding/printpe.ico</ApplicationIcon>
 </PropertyGroup>
 <ItemGroup>
 <Resource Include="Fonts/Anton.ttf"/><Content Include="Fonts/OFL.txt" CopyToOutputDirectory="PreserveNewest"/>
 <PackageReference Include="QRCoder" Version="1.7.0"/>
+<PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50"/>
+<EmbeddedResource Include="Receiver.html" />
 </ItemGroup>
 </Project>

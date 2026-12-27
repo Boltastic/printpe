@@ -39,7 +39,9 @@ public partial class Shell
             while (main.Children.Count > 3) main.Children.RemoveAt(3);
             var start = options.SelectedIndex switch { 1 => Now.Date.AddDays(-6), 2 => new DateTime(Now.Year, Now.Month, 1), _ => Now.Date };
             var orders = model.Orders.OfType<JsonNode>().Where(o => ShopModel.Date(o) >= start).ToList(); Metrics(orders);
-            foreach (var group in orders.Where(o => o["status"]!.ToString() == "Completed").GroupBy(o => o["payment"]!.ToString())) main.Children.Add(Text(group.Key + "   •   " + ShopModel.Money(group.Sum(o => (long)o["total"]!))));
+            var lines=Breakdown(orders).ToArray();
+            foreach(var line in lines)main.Children.Add(Text(line));
+            Btn(main,"Export PDF",()=>{ExportSheet("PrintPe-report",Sheet("Counter report · IST",new[]{start.ToString("dd MMM yyyy")+" – "+Now.ToString("dd MMM yyyy")+" · Latest 200 orders"}.Concat(lines)));return Task.CompletedTask;});
             Btn(main, "Export CSV", () => Export(orders));
         }
         options.SelectionChanged += (_, _) => Render(); Render();
@@ -120,7 +122,7 @@ public partial class Shell
         search.TextChanged+=(_,_)=>Render();filter.SelectionChanged+=(_,_)=>Render();Render();
     }
     static bool Confirm(string message) => MessageBox.Show(message, "PrintPe", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
-    async Task RefreshOrders() { model.Orders = (await api.Call("queue")).AsArray(); ShowTab(tab); }
+    async Task RefreshOrders() { model.Orders = (await api.Call("queue")).AsArray(); DirectReceiver.Sweep(model.Orders); ShowTab(tab); }
     async Task Preview(JsonNode order)
     {
         var docs = order["docs"]!.AsArray(); var win = new Window { Title = "PrintPe   /   " + order["pickup"], Owner = this, Width = 700, Height = 760, WindowStartupLocation = WindowStartupLocation.CenterOwner };

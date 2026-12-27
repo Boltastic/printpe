@@ -19,3 +19,14 @@ body .page{--blue:var(--accent);--line:var(--edge)}
 .page.login{display:block;min-height:0;max-width:470px;background:white;border:1px solid var(--edge);border-radius:16px;color:var(--ink);padding:36px}
 .login .brand{height:auto;background:none;padding:0;align-items:center;justify-content:center}.login h1,.login .panel,.login .error{margin-inline:0}.login h1{font-size:32px}.login .panel{border:0;box-shadow:none}
 .page .tag:not(.good){background:#eee}.page .muted,.page small{color:#585858}
+
+.finder{padding:clamp(36px,6vw,88px) 0 10px}
+.finder h2{font:400 clamp(32px,5vw,58px)/1.2 var(--heading);margin:10px 0}
+.finder p{font-size:16px;color:#535355;margin:12px 0 22px}
+.finder form,.finder label,.finder a{display:flex;align-items:center;gap:14px}
+.finder label{flex:1;min-width:0;padding:0 16px;color:#626268;background:white;border:1px solid var(--edge);border-radius:12px}
+.finder input{border:0;min-width:0;width:100%;height:54px;background:transparent;font:inherit}
+.finder button{height:54px;background:var(--ink);color:white;border-radius:12px;padding:0 32px}
+.finder a{padding:18px 0;border-bottom:1px solid #ccc;color:var(--ink);text-decoration:none}
+.finder span{flex:1}.finder small{display:block;margin-top:5px}.finder .good{color:#086841}
+@media(max-width:720px){.finder form{flex-direction:column;align-items:stretch}.finder label{flex:auto}}

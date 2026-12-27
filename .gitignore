@@ -1,5 +1,6 @@
 .tools/
 .next/
+.next-direct/
 node_modules/
 bin/
 obj/

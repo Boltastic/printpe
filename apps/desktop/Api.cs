@@ -78,7 +78,12 @@ public sealed class Api
     {
         using var buf = new MemoryStream(); long size = (long)doc["size"]!;
         if (size > 150 * 1024 * 1024) throw new Exception("Document too large.");
-        while (buf.Length < size) { var r = await Call("download", new { id, index, offset = buf.Length }); var data = Convert.FromBase64String(r["data"]!.ToString()); if (data.Length == 0) throw new IOException(); buf.Write(data); }
+        if(doc["localKey"] is JsonNode key){
+            var state=await Call("localAccess",new {id,index});
+            if(state["key"]?.ToString()!=key.ToString())throw new IOException("Document no longer available.");
+            buf.Write(await Task.Run(()=>DirectReceiver.Read(key.ToString())));
+        }
+        else while (buf.Length < size) { var r = await Call("download", new { id, index, offset = buf.Length }); var data = Convert.FromBase64String(r["data"]!.ToString()); if (data.Length == 0) throw new IOException(); buf.Write(data); }
         var bytes = buf.ToArray();
         if (!Convert.ToHexString(SHA256.HashData(bytes)).Equals(doc["hash"]!.ToString(), StringComparison.OrdinalIgnoreCase)) throw new IOException("Document integrity check failed.");
         return bytes;

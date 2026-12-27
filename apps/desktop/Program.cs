@@ -21,6 +21,10 @@ public class Program
     public static int Main(string[] args)
     {
         if (args.Contains("--test")) return SelfTest.Run(args);
+        if (args.Length==1 && args[0]=="--test-direct" && new Uri(Api.Origin).IsLoopback &&
+            Environment.GetEnvironmentVariable("PRINTPE_DATA") is string testDir &&
+            Path.GetFileName(testDir).StartsWith("rtc-") && !Directory.Exists(Api.Home))
+            return SelfTest.Direct();
         if (args.Length == 2 && args[0].StartsWith("--capture-"))
         {
             var appTest = new Application();
@@ -45,6 +49,7 @@ public sealed class ShopModel
 }
 public partial class Shell : Window
 {
+    DirectReceiver? receiver;
     readonly Api api = new(); readonly ShopModel model = new();
     readonly StackPanel main = new(), nav = new() { Background = Brush("#151515") };
     readonly TextBlock info = Text("", 13), connection = Text("", 13);
@@ -79,7 +84,7 @@ public partial class Shell : Window
     {
         Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("/PrintPe;component/Theme.xaml",UriKind.Relative)});
         Title = "PrintPe   •   Print shop"; Width = 1140; Height = 790; MinWidth = 850; MinHeight = 620; WindowStartupLocation = WindowStartupLocation.CenterScreen; Background = Brush("#F1F1F1"); FontFamily = new FontFamily("Segoe UI");
-        var grid = new DockPanel(); Content = grid; DockPanel.SetDock(nav, Dock.Top); grid.Children.Add(nav);
+        var grid = new DockPanel(); Content = grid; var rail=new ScrollViewer{Content=nav,Width=183,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};DockPanel.SetDock(rail,Dock.Left);grid.Children.Add(rail);
         var bar = new StackPanel { Margin = new Thickness(30, 6, 30, 0) }; bar.Children.Add(connection); info.Foreground = Brush("#BF3127"); bar.Children.Add(info);
         DockPanel.SetDock(bar, Dock.Top); grid.Children.Add(bar);
         main.Margin = new Thickness(30, 0, 26, 30);
@@ -88,7 +93,7 @@ public partial class Shell : Window
         timer.Tick += async (_, _) => await Poll();
         tray.DoubleClick += (_, _) => { Show(); WindowState = WindowState.Normal; Activate(); };
         StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) Hide(); };
-        Closed += (_, _) => { timer.Stop(); tray.Dispose(); };
+        Closed += (_, _) => { timer.Stop(); receiver?.Dispose(); tray.Dispose(); };
     }
     DockPanel? signedBody;
     StackPanel Brand(){
@@ -101,16 +106,16 @@ public partial class Shell : Window
         if(signedBody!=null)Content=signedBody;
         Background=Brush("#F1F1F1");
         nav.Children.Clear();nav.Background=Background;
-        var row=Row(nav);row.Margin=new Thickness(30,16,10,4);
+        var row=new StackPanel{Margin=new Thickness(12,18,6,4)};nav.Children.Add(row);
         var logo=Brand();logo.Margin=new Thickness(0,6,30,0);row.Children.Add(logo);
-        foreach(var t in new[]{"Dashboard","Live orders","Order history","Printers","Pricing","Shop QR","Reports","Settings","Help & support"}){
+        foreach(var t in new[]{"Dashboard","Live orders","Print queue","Order history","Printers","Pricing","Shop QR","Reports","Settings","Help & support"}){
             var b=Btn(row,t,()=>{ShowTab(t);return Task.CompletedTask;},false,true);
 
 
-            b.Background=Background;b.Padding=new Thickness(9,8,9,8);
-            b.BorderBrush=(Brush)Resources["Orange"];b.BorderThickness=new Thickness(0,0,0,tab==t?2:0);
+            b.HorizontalAlignment=HorizontalAlignment.Stretch;b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Background=tab==t?Brushes.White:Background;b.Padding=new Thickness(12,10,8,10);
+            b.BorderBrush=(Brush)Resources["Orange"];b.BorderThickness=new Thickness(tab==t?3:0,0,0,0);
         }
-        Btn(row,"Sign out",async()=>{timer.Stop();try{await Heart(false);}finally{api.Logout();model.Orders=new();Login();}},true);
+        Btn(row,"Sign out",async()=>{timer.Stop();try{await Heart(false);}finally{receiver?.Dispose(); receiver=null;api.Logout();model.Orders=new();Login();}},true);
     }
     void Login(string mode="login")
     {
@@ -177,8 +182,27 @@ public partial class Shell : Window
     }
     async Task Heart(bool? accepting)
     {
-        var answer = await api.Call("heartbeat", new { device = Environment.MachineName, accepting }); model.Shop["accepting"] = (bool)answer["accepting"]!; heartbeat = DateTime.UtcNow;
-        connection.Text = model.Shop["name"] + "    /    Connected    •    " + (model.Online ? "Accepting orders" : "Paused") + "    /    " + Api.Origin;
+        if(receiver==null && accepting!=false){
+            var next=new DirectReceiver(api);
+            try{await next.Start(this); receiver=next;}
+            catch{next.Dispose();throw new Exception("Direct transfer could not start. Check Microsoft Edge WebView2 Runtime and reopen PrintPe.");}
+        }
+        bool printerReady=false;
+        try{
+            using var q=PrintEngine.Queue(printer);q?.Refresh();
+            printerReady=PrintEngine.Settings(printer).IsValid && q!=null && !q.IsOffline && !q.IsInError && !q.IsPaperJammed && !q.IsOutOfPaper && !q.IsPaused;
+        }catch{printerReady=false;}
+        async Task<JsonNode> Beat(bool takeover)=>await api.Call("heartbeat",new{device=Environment.MachineName,accepting,receiver=receiver?.Id,printer,printerReady,appVersion="0.2.0",takeover});
+        JsonNode answer;
+        try{answer=await Beat(false);}
+        catch(Exception e) when(e.Message.Contains("Another computer")){
+            if(accepting==false || timer.IsEnabled || !Confirm("Switch the active counter to this PC? Existing files remain on the original PC. Check pending jobs there before reassigning.")){
+                timer.Stop();receiver?.Dispose();receiver=null;api.Logout();Login();throw;
+            }
+            answer=await Beat(true);
+        }
+         model.Shop["accepting"] = (bool)answer["accepting"]!; heartbeat = DateTime.UtcNow;
+        connection.Text = model.Shop["name"] + "    /    Connected    •    " + (model.Online ? (printerReady?"Receiving files directly on this PC":"Printer unavailable") : "Paused") + "    /    " + Api.Origin;
     }
     async Task Poll()
     {
@@ -186,7 +210,10 @@ public partial class Shell : Window
         try
         {
             if ((DateTime.UtcNow - heartbeat).TotalSeconds > 35) await Heart(null);
+            if(!timer.IsEnabled)return;
+            if(model.Online && receiver!=null) await receiver.Poll();
             var orders = (await api.Call("queue")).AsArray();
+            DirectReceiver.Sweep(orders);
             if (!timer.IsEnabled) return;
             var newest = orders.FirstOrDefault(); if (newest != null && !model.Orders.Any(o => o!["id"]!.ToString() == newest["id"]!.ToString()))
             {
@@ -209,10 +236,11 @@ public partial class Shell : Window
             case "Pricing": Pricing(); break;
             case "Shop QR": Qr(); break;
             case "Printers": Printers(); break;
+            case "Print queue": QueueView();break;
             case "Reports": Reports(); break;
             case "Help & support":
-                main.Children.Add(Text("1   Choose a printer and check its capabilities.\n2   Set your rates and supported options in Pricing.\n3   Display your Shop QR, then start accepting orders.\n4   Collect payment, approve the print and check the output before marking it ready.\n\nIf printing was interrupted, inspect the printer and Windows queue before reconciling. Never retry an uncertain job automatically.\n\nPrintPe 0.1.0"));
-                Btn(main, "Check for updates", async () => { var r = await api.Call("release"); MessageBox.Show("Installed 0.1.0   •   Available " + r["version"] + "\nUse the download page for manual updates."); });
+                main.Children.Add(Text("1   Choose a printer and check its capabilities.\n2   Set your rates and supported options in Pricing.\n3   Display your Shop QR, then start accepting orders.\n4   Collect payment, approve the print and check the output before marking it ready.\n\nIf printing was interrupted, inspect the printer and Windows queue before reconciling. Never retry an uncertain job automatically.\n\nPrintPe 0.2.0"));
+                Btn(main, "Check for updates", async () => { var r = await api.Call("release"); MessageBox.Show("Installed 0.2.0   •   Available " + r["version"] + "\nUse the download page for manual updates."); });
                 Btn(main, "Open support", () => Open(Api.Origin + "/support")); break;
             case "Dashboard":
                 main.Children.Add(Text("Monitor today’s orders, payments and fulfilment.",14,"#535353"));var actions = Row(main);Btn(actions,"Export CSV",()=>Export(Today()));Btn(actions,"View reports",()=>{ShowTab("Reports");return Task.CompletedTask;});
@@ -234,13 +262,20 @@ public partial class Shell : Window
         var c = Card(main); var s = model.Shop; var name = Field(c, "Shop name", s["name"]?.ToString() ?? ""); var owner = Field(c, "Owner", s["owner"]?.ToString() ?? "");
         var address = Field(c, "Address, city, state and PIN code", s["address"]?.ToString() ?? ""); var phone = Field(c, "Business phone (optional)", s["phone"]?.ToString() ?? "");
         var username=s["slug"]==null?Field(c,"Website username · 3–32 letters, numbers or hyphens"):null;
+        var city=Field(c,"City · shown in shop search",s["city"]?.ToString()??"");
+        var hours=Field(c,"Opening hours · shown to customers",s["hours"]?.ToString()??"");
+        var invite=create?Field(c,new Uri(Api.Origin).IsLoopback?"Beta invitation · optional in local tests":"Beta invitation"):null;
+        if(username!=null)Btn(c,"Check website availability",async()=>{
+            var r=await api.Call("available",new{slug=username.Text});
+            MessageBox.Show((bool)r["available"]!?"Available":"Already taken");
+        });
         if(username==null)c.Children.Add(Text(model.Link,14,"#A63F00"));
         Btn(c, create ? "Register and choose printer" : "Save changes", async () =>
         {
             var slug=username?.Text.Trim().ToLowerInvariant();
             if(username!=null&&string.IsNullOrEmpty(slug))throw new Exception("Enter a website username.");
             if(!create&&username!=null)await api.Call("username",new{slug});
-            await api.Call(create ? "register" : "settings", new { slug, name = name.Text, owner = owner.Text, address = address.Text, phone = phone.Text, rates = s["rates"] });
+            await api.Call(create ? "register" : "settings", new { slug, city=city.Text.Trim(),hours=hours.Text.Trim(),invite=invite?.Text.Trim(),name = name.Text, owner = owner.Text, address = address.Text, phone = phone.Text, rates = s["rates"] });
             if (create) { await Enter(); ShowTab("Printers"); } else { model.Shop = await api.Call("me"); await Heart(null); ShowTab("Settings"); }
         }, true);
     }
@@ -256,9 +291,18 @@ public partial class Shell : Window
             var check = new CheckBox { Content = k == "allowColour" ? "Colour printing" : k == "duplex" ? "Duplex printing" : k, Margin = new Thickness(0, 8, 0, 4), IsChecked = k == "allowColour" ? caps.SupportsColor && (bool)r[k]! : k == "duplex" ? caps.CanDuplex && (bool)r[k]! : r["papers"]!.AsArray().Any(n => n!.ToString() == k), IsEnabled = k == "allowColour" ? caps.SupportsColor : k != "duplex" || caps.CanDuplex };
             c.Children.Add(check); checks[k] = check;
         }
+        var extra=new Dictionary<string,TextBox>();
+        var prices=Row(c);
+        foreach(var paper in papers){
+            var column=new StackPanel();prices.Children.Add(column);
+            extra[paper]=Field(column,paper+" extra / sheet (₹)",((r["extraPerSheet"]?[paper]?.GetValue<int>()??0)/100m).ToString(),160);
+        }
         Btn(c, "Save rates", async () =>
         {
             var next = r.DeepClone();
+            var charges=new JsonObject();
+            foreach(var entry in extra)charges[entry.Key]=decimal.ToInt32(decimal.Round(decimal.Parse(entry.Value.Text)*100));
+            next["extraPerSheet"]=charges;
             foreach (var entry in inputs) next[entry.Key] = decimal.ToInt32(decimal.Round(decimal.Parse(entry.Value.Text) * (entry.Key.StartsWith("max") ? 1 : 100)));
             foreach (var k in new[] { "allowColour", "duplex" }) next[k] = checks[k].IsChecked == true;
             next["papers"] = new JsonArray(papers.Where(k => checks[k].IsChecked == true).Select(k => (JsonNode)JsonValue.Create(k)!).ToArray());
@@ -291,6 +335,7 @@ public partial class Shell : Window
         Btn(row, "Copy link", () => { Clipboard.SetText(model.Link); return Task.CompletedTask; });
         Btn(row, "Open", () => Open(model.Link));
         foreach (var type in new[] { "png", "svg" }) Btn(row, "Save " + type.ToUpper(), () => { var dlg = new Microsoft.Win32.SaveFileDialog { FileName = "PrintPe-" + model.Code + "." + type }; if (dlg.ShowDialog() == true) { if (type == "png") File.WriteAllBytes(dlg.FileName, png); else File.WriteAllText(dlg.FileName, svg); } return Task.CompletedTask; });
+        Btn(row,"Save A4 poster PDF",()=>{ExportSheet("PrintPe-"+model.Code,Sheet(model.Shop["name"]!.ToString(),new[]{"Scan. Upload. Print.",model.Link,"Review the price and pay at the counter."},image));return Task.CompletedTask;});
         Btn(row, "Print poster / PDF", () =>
         {
             var dlg = new PrintDialog(); if (dlg.ShowDialog() == true)

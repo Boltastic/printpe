@@ -5,6 +5,7 @@ import { signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { Brand } from "../web/app/brand";
 export default function Dashboard() {
   const [data, set] = useState<any>(),
+    [invite, setInvite]=useState(""),
     [error, fail] = useState("");
   async function refresh() {
     set(await api("admin", {}, true));
@@ -66,6 +67,15 @@ export default function Dashboard() {
               Sign out
             </button>
           </div>
+          <section className="panel">
+            <h2>Beta invitations</h2>
+            <button onClick={()=>run(async()=>setInvite((await api("invite",{},true)).code))}>Create invitation</button>
+            {invite && <p>Single use · valid for 7 days <code>{invite}</code></p>}
+            <form onSubmit={e=>{e.preventDefault();const code=String(new FormData(e.currentTarget).get("code"));run(async()=>{await api("revokeInvite",{invite:code.trim()},true);setInvite("")})}}>
+              <label>Revoke unused invitation<input key={invite} name="code" defaultValue={invite} required/></label>
+              <button className="outline">Revoke</button>
+            </form>
+          </section>
           <p>Most recent 100 records per category</p>
           <div className="stats">
             {[
@@ -113,7 +123,7 @@ export default function Dashboard() {
                     {s.online ? "Online" : "Offline"}
                   </span>
                   <br />
-                  {s.code} · {s.device}
+                  {s.code} · {s.device} · {s.printer || "No printer reported"} · {s.appVersion || "Version unknown"}
                 </p>
                 <button
                   className="outline"

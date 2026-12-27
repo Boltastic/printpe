@@ -1,17 +1,17 @@
-# PrintPe 0.1.0 · 26 December 2026
+# PrintPe 0.2.0 · 27 December 2026
 
-## Current state
+## Windows test release
 
-- Public source at https://github.com/Boltastic/printpe and marketing site at https://printpe-seven.vercel.app. The shorter printpe.vercel.app is unavailable. No installer release or billing changes.
-- Windows defaults to the hosted URL. Start PrintPe.cmd sets the local URL and uses demo-printpe. Use generated documents only. The unsigned x64 installer and checksums stay under artifacts.
-- The master screenshot guides the web and WPF palette, Anton headings, orange corner mark, controls and icons. Desktop registration reserves a unique username. The customer route is /{username}. A poster adds a revocable QR parameter. Existing PP codes remain supported.
+- The latest execution order specifies counter payments and operator approval for Phase 1. No automatic UPI verification or automatic live print dispatch. No new billing.
+- Direct encrypted WebRTC transfer, DPAPI local files, shop search by city and name, seven-day invitations, QR revocation, availability, per-paper surcharges, Windows queue, report PDF and A4 poster export. Local simple text DOCX and TXT conversion requires approval. Export complex Office files as PDF first.
+- Use Start PrintPe.cmd with demo-printpe and generated files. The installer includes .NET and requires WebView2. Production defaults to https://printpe-seven.vercel.app.
 
-## Verification
+## Local verification
 
-- Local Firebase emulators cover registration, duplicate and reserved names, uploads, pricing, checkout, authorization, simulated job states, cleanup and tracking. The browser test exercises a mobile viewport. Windows tests exercised session restore, queue access, QR generation, native rendering and Microsoft Print to PDF.
-- No physical printer, real phone scan or Windows notification was verified. Confirm the entire paid order flow at a real counter before launch.
+- Production build, type check, five pricing tests, emulator registration, tenant isolation, payment, atomic print claim, simulated spool states, security rules and cleanup passed. Playwright passed mobile checkout, search, DOCX preview and approval. The direct test sent PDF and PNG from Edge to WebView2, rendered both and checked deletion after cancellation.
+- Clean isolated Inno installation, installed sign-in navigation, registration and session restoration, six discovered devices, A4 QR poster decode, two-page Microsoft Print to PDF output, downloaded installer checksum and byte length passed. No physical printer was used.
 
-## Blockers
+## Release gates
 
-- Hosted transactions return 503 pending Firebase activation. Configure email/password and anonymous Auth, Firestore, private Storage, rules, indexes, scheduled cleanup and secure Vercel server credentials. Check billing requirements separately. Redeploy and test with authorization. Never commit credentials.
-- The queue and reports cover 200 recent orders. Admin lists cover 100 records. Polling, partial translations, manual updates and session-only upload resume remain. Review rate limits, App Check, file isolation and driver behavior before wider use.
+- Hosted transactions require a production Firebase Admin identity, verified IAM, rules, indexes and scheduled cleanup. No local Firebase login or server credentials were available. Confirm hosting eligibility and quotas before real shop use.
+- No production Supabase fallback, automatic payment gateway, SQLite offline replay, complete Office fidelity, full localization, signed updater or guaranteed cross-network transfers. Queue polling covers 200 recent orders. Test notification delivery, printer errors, paper handling, retention after interruptions and a real phone before admitting customers.

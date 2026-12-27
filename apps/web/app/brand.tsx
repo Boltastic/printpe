@@ -22,6 +22,7 @@ export function Windows() {
 }
 const links = (
   <>
+    <a href="/#find">Find a shop</a>
     <a href="/#how">How it works</a>
     <a href="/#features">Features</a>
     <a href="/#pricing">Pricing</a>

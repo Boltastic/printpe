@@ -1,3 +1,4 @@
+import { signal } from "./direct.mjs";
 import { initializeApp, getApps, cert } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
@@ -37,7 +38,7 @@ export function init(local) {
       projectId,
     );
   db = getFirestore(app);
-  bucket = getStorage(app).bucket();
+  if (local) bucket = getStorage(app).bucket();
   auth = getAuth(app);
 }
 const id = z.string().regex(/^[a-zA-Z0-9_-]{5,90}$/),
@@ -51,19 +52,27 @@ function check(ok, message = "Access denied", status = 403) {
 }
 const text = (s) => z.string().trim().max(250).parse(s);
 const get = async (path) => (await db.doc(path).get()).data();
+function directory(value) {return value.trim().normalize("NFKC").toLowerCase().replace(/\s+/g," ")}
 function publicShop(s) {
   check(s, "Shop link not found", 404);
+  const connected = s.heartbeat > Date.now()-90000 && !!(dev || s.receiver);
+  const ready = s.printerReady ?? dev;
+  const reason = s.suspended ? "Shop suspended" : !connected ? "Shop computer disconnected" :
+    !s.accepting ? "Orders paused by the shop" : !ready ? "Printer unavailable" : "";
   return {
+    connected, printerReady:connected && ready, accepting:!!s.accepting, suspended:!!s.suspended,
+    reason, city:s.city || "", hours:s.hours || "",
     name: s.name,
     address: s.address,
     code: s.code,
     slug: s.slug || null,
     rates: s.rates,
     version: s.version,
-    online: !!(s.accepting && !s.suspended && s.heartbeat > Date.now() - 90000),
+    direct: !!s.receiver,
+    online: !reason,
   };
 }
-const reserved = new Set("admin api shop support contact status features pricing faq download privacy terms how-it-works release-notes login register printpe settings dashboard uploads account www help assets".split(" "));
+const reserved = new Set("admin api shop support contact status features pricing faq download privacy terms how-it-works release-notes login register printpe settings dashboard uploads account www help help-centre assets".split(" "));
 function username(value){
  const slug=z.string().trim().toLowerCase().parse(value);
  check(/^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/.test(slug)&&!reserved.has(slug)&&!/^pp[a-f0-9]{10}$/.test(slug),"Choose 3–32 letters or numbers, with optional internal hyphens. This address may be reserved.",400);
@@ -127,7 +136,7 @@ async function inspect(buffer, mime) {
 async function purge(ref) {
   const item = (await ref.get()).data();
   if (!item || item.purged) return;
-  await bucket.deleteFiles({ prefix: "private/" + ref.id + "/" });
+  if (dev && !item.docs.some(d=>d.localKey)) await bucket.deleteFiles({ prefix: "private/" + ref.id + "/" });
   await ref.update({
     purged: true,
     expires: FieldValue.delete(),
@@ -152,7 +161,7 @@ export async function cleanup() {
         });
         await purge(row.ref);
       } else {
-        await bucket.deleteFiles({ prefix: "staging/" + row.id + "/" });
+        if (dev && !row.data().receiver) await bucket.deleteFiles({ prefix: "staging/" + row.id + "/" });
         await row.ref.delete();
       }
     }
@@ -188,6 +197,8 @@ const profile = z.object({
   name,
   address: name,
   owner: name,
+  city:name.optional(),
+  hours:z.string().trim().max(80).optional(),
   phone: z.string().max(20).optional(),
 });
 async function handle(b, header) {
@@ -208,6 +219,23 @@ async function handle(b, header) {
   }
   const uid = u.uid;
   await limited(uid, op);
+  if(op==="search"){
+    const city=directory(name.parse(b.city)), q=directory(text(b.query||""));
+    const rows=await db.collection("shops").where("cityKey","==",city).limit(100).get();
+    return rows.docs.map(r=>r.data()).filter(s=>!s.suspended && s.slug &&
+      (!q || directory(s.name).includes(q) || s.slug.includes(q))).map(s=>({
+        name:s.name,slug:s.slug,address:s.address,city:s.city,online:publicShop(s).online
+      })).sort((a,b)=>Number(b.online)-Number(a.online)||a.name.localeCompare(b.name)).slice(0,30);
+  }
+  if(op==="available")return {available:!(await get("usernames/"+username(b.slug)))};
+  if(op==="invite" || op==="revokeInvite"){
+    check(u.admin===true && u.email_verified);
+    const code=op==="invite"?randomBytes(12).toString("hex"):z.string().regex(/^[a-f0-9]{24}$/).parse(b.invite);
+    const ref=db.doc("invitations/"+sha(code));
+    if(op==="invite")await ref.create({created:now,by:uid,expires:now+7*day});
+    else await ref.delete();
+    return {code};
+  }
   if (op === "support") {
     const ref = await db
       .collection("support")
@@ -233,7 +261,7 @@ async function handle(b, header) {
           ...publicShop(s),
           id: s.id,
           suspended: s.suspended || false,
-          device: s.device || "",
+          device: s.device || "", appVersion:s.appVersion || "", printer:s.printer || "",
         })),
         orders: orders.map((o) => ({
           ...summary(o),
@@ -260,6 +288,8 @@ async function handle(b, header) {
     await batch.commit();
     return { ok: true };
   }
+  if (["inbox","offer","answer","answerStatus","received"].includes(op))
+    return signal(db,u,b,check,now);
   if (op === "begin") {
     const s = await locate(b.code);
     check(publicShop(s).online, "Shop is offline.", 409);
@@ -287,14 +317,14 @@ async function handle(b, header) {
         429,
       );
       t.set(limit, usage);
-      t.create(ref, { uid, shop: s.id, size, mime, expires: now + day });
+      t.create(ref, { uid, shop: s.id, size, mime, receiver:s.receiver || null, expires: now + (s.receiver ? 900000 : day) });
     });
-    return { key: ref.id, chunk };
+    return { key: ref.id, chunk, shop:s.id, direct:!!s.receiver };
   }
   if (op === "chunk") {
     const key = id.parse(b.key),
       a = await get("uploads/" + key);
-    check(a && a.uid === uid && a.expires > now && !a.used);
+    check(dev && a && !a.receiver && a.uid === uid && a.expires > now && !a.used);
     const index = z
       .number()
       .int()
@@ -346,6 +376,14 @@ async function handle(b, header) {
         );
         bytes += a.size;
         check(bytes <= 100 * 1048576, "Maximum 100 MB per order.", 400);
+        if (s.receiver) {
+          check(a.receiver === s.receiver && a.receipt, "Waiting for the shop to confirm receipt. Retry the transfer.",409);
+          const {count,kind,hash,size} = a.receipt;
+          docs.push({...quote(count,f.options,s.rates),name:f.name,options:f.options,
+            count,kind,hash,size,localKey:f.key});
+          continue;
+        }
+        check(dev && !a.receiver);
         const parts = [];
         for (let i = 0; i < Math.ceil(a.size / chunk); i++)
           parts.push(
@@ -380,13 +418,13 @@ async function handle(b, header) {
         check(
           publicShop(shop).online &&
             shop.version === s.version &&
-            shop.code === s.code && shop.slug === s.slug,
+            shop.receiver === s.receiver && shop.code === s.code && shop.slug === s.slug,
           "Shop availability or pricing changed.",
           409,
         );
         const refs = files.map((f) => db.doc("uploads/" + f.key));
         for (const r of refs)
-          check(!(await t.get(r)).data()?.used, "Upload already used.", 409);
+          check((await t.get(r)).data()?.expires > now, "Upload already used.", 409);
         const seq = shop.seq + 1;
         const row = {
           id: oid,
@@ -396,7 +434,7 @@ async function handle(b, header) {
           customer: text(b.customer || ""),
           created: now,
           updated: now,
-          expires: now + day,
+          expires: now + 30*60000,
           total,
           bytes,
           docs,
@@ -407,9 +445,10 @@ async function handle(b, header) {
         };
         t.update(shopRef, { seq });
         t.create(ref, row);
-        for (const r of refs) t.update(r, { used: true, expires: now });
+        for (const r of refs) t.delete(r);
         return row;
       });
+      if (s.receiver) return summary(order);
       if (order.attempt !== attempt)
         await bucket.deleteFiles({
           prefix: "private/" + oid + "/" + attempt + "/",
@@ -424,7 +463,7 @@ async function handle(b, header) {
       return summary(order);
     } catch (e) {
       const saved = await ref.get();
-      if (saved.data()?.attempt !== attempt)
+      if (dev && !s.receiver && saved.data()?.attempt !== attempt)
         await bucket.deleteFiles({
           prefix: "private/" + oid + "/" + attempt + "/",
         });
@@ -436,6 +475,9 @@ async function handle(b, header) {
     const o = await db.runTransaction(async (t) => {
       const row = (await t.get(ref)).data();
       check(row && row.uid === uid);
+      if(!terminal.includes(row.status) && row.expires<=now){
+        row.status="Expired";row.updated=now;t.set(ref,row);return row;
+      }
       if (op === "cancel") {
         check(
           row.status === "Pending approval" && !row.payment,
@@ -448,7 +490,7 @@ async function handle(b, header) {
       }
       return row;
     });
-    if (op === "cancel") await purge(ref);
+    if (op === "cancel" || o.status==="Expired") await purge(ref);
     return summary(o);
   }
   check(
@@ -464,11 +506,15 @@ async function handle(b, header) {
       if (op === "register") {
         check(!prev, "Shop already registered.", 409);
         const alias=db.doc("usernames/"+slug);
+        const invite=(!dev || b.invite)?db.doc("invitations/"+sha(text(b.invite||"").toLowerCase())):null;
+        if(invite)check((await t.get(invite)).data()?.expires>now,"Enter a valid unused beta invitation.",403);
+        if(!dev)name.parse(b.city);
         check(!(await t.get(alias)).exists,"Website username is taken.",409);
+        if(invite)t.delete(invite);
         t.create(alias,{shop:uid});
         t.create(shopRef, {
           slug,
-          ...profile.parse(b),
+          ...profile.parse(b), cityKey:directory(b.city||""),
           id: uid,
           created: now,
           code,
@@ -504,7 +550,7 @@ async function handle(b, header) {
   }
   if (op === "settings") {
     await shopRef.update({
-      ...profile.parse(b),
+      ...profile.parse(b),cityKey:directory(b.city??s.city??""),
       rates: ratesSchema.parse(b.rates),
       version: FieldValue.increment(1),
     });
@@ -512,8 +558,19 @@ async function handle(b, header) {
   }
   if (op === "heartbeat") {
     const changes = { heartbeat: now, device: name.parse(b.device) };
+    changes.printerReady=b.printerReady==null?dev:z.boolean().parse(b.printerReady);
+    changes.printer=text(b.printer||"");
+    changes.appVersion=text(b.appVersion||"");
+    changes.receiver = b.receiver ? z.string().uuid().parse(b.receiver) : null;
+    check(dev || changes.receiver || b.accepting === false,"Update PrintPe to receive direct transfers.",409);
     if (typeof b.accepting === "boolean") changes.accepting = b.accepting;
-    await shopRef.update(changes);
+    await db.runTransaction(async t=>{
+      const live=(await t.get(shopRef)).data();
+      check(live&&!live.suspended);
+      if(live.receiver && live.receiver!==changes.receiver && live.heartbeat>now-90000)
+        check(b.takeover===true,"Another computer is active. Confirm switching computers.",409);
+      t.update(shopRef,changes);
+    });
     return { accepting: changes.accepting ?? s.accepting };
   }
   if (op === "queue") {
@@ -523,10 +580,25 @@ async function handle(b, header) {
       .orderBy("created", "desc")
       .limit(200)
       .get();
-    return rows.docs.map((r) => r.data());
+    const result=[];
+    for(const r of rows.docs){
+      let row=r.data();
+      if(row.expires<=now && !row.purged){
+        row=await db.runTransaction(async t=>{
+          const live=(await t.get(r.ref)).data();
+          if(live.expires<=now&&!terminal.includes(live.status)){
+            live.status="Expired"; live.updated=now; t.set(r.ref,live);
+          }
+          return live;
+        });
+        if(terminal.includes(row.status))await purge(r.ref);
+      }
+      result.push(row);
+    }
+    return result;
   }
   const ref = db.doc("orders/" + id.parse(b.id));
-  if (op === "download") {
+  if (op === "download" || op === "localAccess") {
     const o = (await ref.get()).data();
     check(
       o && o.shop === uid && !terminal.includes(o.status) && o.expires > now,
@@ -540,6 +612,8 @@ async function handle(b, header) {
           .max(o.docs.length - 1)
           .parse(b.index)
       ];
+    if (op === "localAccess") {check(doc.localKey);return {key:doc.localKey};}
+    check(dev && !doc.localKey);
     const start = z
       .number()
       .int()
@@ -574,6 +648,7 @@ async function handle(b, header) {
     );
     if (next === "Paid") {
       check(!o.payment);
+      o.paidAt=now; o.expires=now+day; o.paidBy=uid;
       o.payment = z.enum(["Cash", "UPI", "Other"]).parse(b.method);
     } else {
       if (next === "Printing") {

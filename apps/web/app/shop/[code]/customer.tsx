@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { Brand } from "../../brand";
 import { api } from "../../../client";
+import { sendDirect } from "../../../direct";
 import {
   quote,
   rupees,
@@ -24,6 +25,7 @@ type Item = {
   image?: ImageBitmap;
   options: any;
   key?: string;
+  converted?: boolean;
   offset: number;
 };
 const labels = [
@@ -258,7 +260,7 @@ export default function Customer({ code }: { code: string }) {
     [error, fail] = useState(""),
     [items, update] = useState<Item[]>([]),
     [review, checkout] = useState(false),
-    [customer, who] = useState(""),
+    [approved, approve] = useState(false),
     [busy, wait] = useState(false),
     [progress, percent] = useState(0),
     [order, track] = useState<any>(),
@@ -276,7 +278,7 @@ export default function Customer({ code }: { code: string }) {
             : await api("shop", { code, qr:new URLSearchParams(location.search).get("qr") });
         if (alive) {
           if (result.pickup) track(result);
-          else setShop(result);
+          else setShop((previous:any)=>previous && previous.version===result.version && previous.online===result.online && previous.reason===result.reason && previous.code===result.code?previous:result);
         }
       } catch (e: any) {
         if (alive) fail(e.message);
@@ -301,7 +303,11 @@ export default function Customer({ code }: { code: string }) {
           files.reduce((a, b) => a + b.file.size, 0) + file.size > 104857600
         )
           throw Error("Maximum 10 files and 100 MB per order.");
-        files.push(await read(file, shop.rates));
+        const converted=/\.(docx|txt)$/i.test(file.name);
+        const source=converted?await (await import("../../../docx")).convert(file):file;
+        if(files.reduce((n,f)=>n+f.file.size,source.size)>104857600)throw Error("Maximum 100 MB per order.");
+        files.push({...await read(source,shop.rates),converted});
+        approve(false);
         update([...files]);
       }
     } catch (e: any) {
@@ -314,6 +320,7 @@ export default function Customer({ code }: { code: string }) {
       wait(false);
     }
   }
+  useEffect(()=>{approve(false)},[shop?.version]);
   const rates = shop?.rates;
   const lines = items.map((f) => {
     try {
@@ -333,7 +340,8 @@ export default function Customer({ code }: { code: string }) {
     percent(0);
     try {
       if (!token.current) token.current = crypto.randomUUID();
-      for (const [i, f] of items.entries()) {
+      if (shop.direct) await sendDirect(code,items,percent);
+      else for (const [i, f] of items.entries()) {
         if (!f.key)
           f.key = (
             await api("begin", { code, mime: f.file.type, size: f.file.size })
@@ -364,7 +372,7 @@ export default function Customer({ code }: { code: string }) {
         token: token.current,
         files: items.map(({ key, name, options }) => ({ key, name, options })),
         version: shop.version,
-        customer,
+        customer:"",
         total,
       });
       history.replaceState(null, "", "#" + token.current);
@@ -479,6 +487,10 @@ export default function Customer({ code }: { code: string }) {
               </strong>
             </div>
             <p>{shop.address}</p>
+            {shop.hours && <p>Opening hours · {shop.hours}</p>}
+            {!shop.online && <p role="status">{shop.reason}. You can check prices now. Ordering resumes when the counter is ready.</p>}
+            {shop.connected && <small>Desktop connected · {shop.printerReady?"Printer ready":"Printer unavailable"} · {shop.accepting?"Accepting enabled":"Paused"}<br/></small>}
+            {Object.entries(rates.extraPerSheet||{}).map(([paper,rate])=>Number(rate)>0?<p key={paper}>{paper} · +{rupees(Number(rate))} per sheet</p>:null)}
             <small>
               {rates.papers.join(" · ")} · B&W {rupees(rates.bw)}
               {rates.allowColour
@@ -510,12 +522,12 @@ export default function Customer({ code }: { code: string }) {
                 >
                   <UploadCloud size={35} />
                   {busy ? "Reading files…" : t[1]}
-                  <small>PDF, JPG, PNG, WebP · {rates.maxMB} MB / file</small>
+                  <small>PDF, JPG, PNG, WebP, TXT, text-only DOCX · {rates.maxMB} MB / file</small>
                   <input
                     disabled={busy}
                     type="file"
                     multiple
-                    accept="application/pdf,image/jpeg,image/png,image/webp"
+                    accept="application/pdf,image/jpeg,image/png,image/webp,.docx,.txt"
                     onChange={(e) => {
                       add(e.target.files);
                       e.target.value = "";
@@ -711,16 +723,10 @@ export default function Customer({ code }: { code: string }) {
               })}
               {!!items.length && (
                 <section className="panel">
-                  {review && (
-                    <label>
-                      {t[12]}
-                      <input
-                        maxLength={80}
-                        value={customer}
-                        onChange={(e) => who(e.target.value)}
-                      />
-                    </label>
-                  )}
+                  {items.some(f=>f.converted) && <div>
+                    <p>Text conversion changes the original formatting. Check each page of the printable PDF before submitting.</p>
+                    {review && <label><input type="checkbox" checked={approved} onChange={e=>approve(e.target.checked)}/> I approve the converted preview and final price</label>}
+                  </div>}
                   <div className="row">
                     <h3>
                       {t[14]} · {valid ? rupees(total) : "—"}
@@ -740,20 +746,21 @@ export default function Customer({ code }: { code: string }) {
                       sheets
                     </p>
                   )}
+                  {review && shop.direct && <small role="status">{!busy ? "Files go directly to the shop PC. Keep this page open until you see a pickup code." : progress===0 ? "Connecting to the shop PC…" : progress===99 ? "Waiting for the shop to verify your files…" : "Sending directly · "+progress+"%"}</small>}
                   {busy && review && <progress value={progress} max="100" />}
                   <div className="flex">
                     {review && (
                       <button
                         disabled={busy}
                         className="outline"
-                        onClick={() => checkout(false)}
+                        onClick={() => {approve(false);checkout(false)}}
                       >
                         {t[17]}
                       </button>
                     )}
                     <button
                       disabled={
-                        !valid ||
+                        !valid || (review && items.some(f=>f.converted) && !approved) ||
                         !shop.online ||
                         busy ||
                         items.some((f) => !f.name.trim())

@@ -1,3 +1,4 @@
+import ShopSearch from "./shop-search";
 
 import {
   MousePointer2,
@@ -28,7 +29,7 @@ const faq = [
   ],
   [
     "Which files can I print?",
-    "Choose PDFs, JPGs, PNGs or WebP images. The shop sets a file limit up to 50 MB. Save password-protected documents as unlocked PDFs before uploading.",
+    "Choose PDFs, JPGs, PNGs, WebP images, plain text or simple text-only DOCX files. Export complex Word documents as PDFs to preserve formatting. The shop sets a file limit up to 50 MB. Save password-protected documents as unlocked PDFs before uploading.",
   ],
   [
     "How do customers pay?",
@@ -36,7 +37,7 @@ const faq = [
   ],
   [
     "What happens to uploaded documents?",
-    "The service requests deletion after completion, cancellation or rejection. A scheduled cleanup handles unfinished orders after 24 hours. Read the privacy notice for limits.",
+    "The service requests deletion after completion, cancellation or rejection. Unpaid orders expire after 30 minutes. Cleanup may be delayed when the counter is disconnected. Read the privacy notice for limits.",
   ],
   [
     "Can I use my existing printer?",
@@ -103,6 +104,7 @@ export default function Home() {
             ))}
           </div>
         </div>
+        <ShopSearch />
         <section id="how" className="wrap block">
           <div className="sectionLabel">How it works</div>
           <h2>From phone to paper in three steps.</h2>
