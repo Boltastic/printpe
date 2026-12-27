@@ -33,7 +33,17 @@ public class Program
             window.Close();
             return 0;
         }
-        var app = new Application(); app.Run(new Shell()); return 0;
+        var profile = Api.Home.ToUpperInvariant() + "|" + Api.Origin;
+        var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(profile)));
+        using var activate = new System.Threading.EventWaitHandle(false,
+            System.Threading.EventResetMode.AutoReset, @"Local\PrintPe-" + key, out var first);
+        if (!first) { activate.Set(); return 0; }
+        var app = new Application();
+        var shell = new Shell();
+        var listener = System.Threading.ThreadPool.RegisterWaitForSingleObject(activate,
+            (_, _) => shell.Dispatcher.InvokeAsync(shell.Reopen), null, -1, false);
+        try { return app.Run(shell); }
+        finally { listener.Unregister(null); }
     }
 }
 public sealed class ShopModel
@@ -84,18 +94,49 @@ public partial class Shell : Window
     {
         Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("/PrintPe;component/Theme.xaml",UriKind.Relative)});
         Title = "PrintPe   •   Print shop"; Width = 1140; Height = 790; MinWidth = 850; MinHeight = 620; WindowStartupLocation = WindowStartupLocation.CenterScreen; Background = Brush("#F1F1F1"); FontFamily = new FontFamily("Segoe UI");
+        if(new Uri(Api.Origin).IsLoopback) {
+            Title = "PrintPe   •   Local demo";
+            tray.Text = "PrintPe · Local demo";
+        }
         var grid = new DockPanel(); Content = grid; var rail=new ScrollViewer{Content=nav,Width=183,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};DockPanel.SetDock(rail,Dock.Left);grid.Children.Add(rail);
         var bar = new StackPanel { Margin = new Thickness(30, 6, 30, 0) }; bar.Children.Add(connection); info.Foreground = Brush("#BF3127"); bar.Children.Add(info);
         DockPanel.SetDock(bar, Dock.Top); grid.Children.Add(bar);
+        if(new Uri(Api.Origin).IsLoopback) {
+            var notice = new Border { Background=Brush("#FFF1E5"), CornerRadius=new CornerRadius(9), Margin=new Thickness(30,0,30,12), Padding=new Thickness(14,8,14,8), Child=Text("Local demo   •   Sample files only. Printer jobs still reach Windows.",13,"#853C09",true) };
+            DockPanel.SetDock(notice,Dock.Top);grid.Children.Add(notice);
+        }
         main.Margin = new Thickness(30, 0, 26, 30);
         grid.Children.Add(new ScrollViewer { Content = main, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        Loaded += async (_, _) => { Login(); await Guard(async () => { if (api.Restore()) await Enter(); }); };
+        Loaded += async (_, _) => { signedBody=grid; await Guard(RestoreSession); };
         timer.Tick += async (_, _) => await Poll();
-        tray.DoubleClick += (_, _) => { Show(); WindowState = WindowState.Normal; Activate(); };
+        tray.DoubleClick += (_, _) => Reopen();
         StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) Hide(); };
         Closed += (_, _) => { timer.Stop(); receiver?.Dispose(); tray.Dispose(); };
     }
     DockPanel? signedBody;
+    public void Reopen()
+    {
+        Show();
+        if(WindowState==WindowState.Minimized) WindowState=WindowState.Normal;
+        Activate();
+    }
+    async Task RestoreSession()
+    {
+        var panel=new StackPanel { Width=390, VerticalAlignment=VerticalAlignment.Center };
+        Content=panel;
+        panel.Children.Add(Brand());
+        var status=Text("Restoring your shop…",18);
+        panel.Children.Add(status);
+        try {
+            if(!api.Restore()){ Login(); return; }
+            await Enter();
+        } catch(Exception ex) {
+            status.Text="Could not reconnect to your shop.";
+            panel.Children.Add(Text(ex.Message,14,"#992B00"));
+            Btn(panel,"Retry connection",RestoreSession,true);
+            Btn(panel,"Sign in again",()=>{Login();return Task.CompletedTask;});
+        }
+    }
     StackPanel Brand(){
         var panel=new StackPanel{Orientation=Orientation.Horizontal};
         panel.Children.Add(new System.Windows.Shapes.Path{Fill=(Brush)Resources["Orange"],Data=Geometry.Parse("M1,1 L18,1 Q21,1 21,4 L21,21 Z"),Margin=new Thickness(0,10,8,0)});
@@ -153,7 +194,17 @@ public partial class Shell : Window
                 if(reset){await api.Reset(email.Text.Trim());msg.Text="Reset requested. Check your email.";return;}
                 if(join&&(pass!.Password.Length<8||pass.Password!=confirm!.Password)){msg.Text="Use at least eight characters and matching passwords.";return;}
                 await api.SignIn(email.Text.Trim(),pass!.Password,join);await Enter();
-            }catch(Exception ex){msg.Text=ex.Message;}
+            }catch(System.Net.Http.HttpRequestException){
+                msg.Text=new Uri(Api.Origin).IsLoopback
+                    ? "Local demo unavailable. Run Start PrintPe.cmd and try again."
+                    : "Can't reach PrintPe. Check your internet connection and try again.";
+            }catch(TaskCanceledException){msg.Text="The request timed out. Please try again.";}
+            catch(Exception ex){msg.Text=ex.Message switch {
+                "EMAIL_EXISTS"=>"This email is registered. Sign in or reset your password.",
+                "INVALID_EMAIL"=>"Enter a valid email address.",
+                "INVALID_LOGIN_CREDENTIALS" or "EMAIL_NOT_FOUND" or "INVALID_PASSWORD"=>"Check your email and password and try again.",
+                _=>ex.Message
+            };}
         });submit.Background=(Brush)Resources["Ink"];submit.Foreground=Brushes.White;submit.Width=314;submit.IsDefault=true;submit.Margin=new Thickness(0,12,0,8);
         void Link(string title,string next){var b=Btn(form,title,()=>{Login(next);return Task.CompletedTask;});b.Background=Brushes.White;b.Foreground=Brushes.Black;b.Width=314;}
         if(!join&&!reset){Link("Register a new shop","join");Link("Forgot password?","reset");}else Link("Back to sign in","login");
@@ -192,12 +243,12 @@ public partial class Shell : Window
             using var q=PrintEngine.Queue(printer);q?.Refresh();
             printerReady=PrintEngine.Settings(printer).IsValid && q!=null && !q.IsOffline && !q.IsInError && !q.IsPaperJammed && !q.IsOutOfPaper && !q.IsPaused;
         }catch{printerReady=false;}
-        async Task<JsonNode> Beat(bool takeover)=>await api.Call("heartbeat",new{device=Environment.MachineName,accepting,receiver=receiver?.Id,printer,printerReady,appVersion="0.2.0",takeover});
+        async Task<JsonNode> Beat(bool takeover)=>await api.Call("heartbeat",new{device=Environment.MachineName,accepting,receiver=receiver?.Id,printer,printerReady,appVersion="0.2.1",takeover});
         JsonNode answer;
         try{answer=await Beat(false);}
         catch(Exception e) when(e.Message.Contains("Another computer")){
             if(accepting==false || timer.IsEnabled || !Confirm("Switch the active counter to this PC? Existing files remain on the original PC. Check pending jobs there before reassigning.")){
-                timer.Stop();receiver?.Dispose();receiver=null;api.Logout();Login();throw;
+                timer.Stop();receiver?.Dispose();receiver=null;connection.Text="Counter inactive · Reopen PrintPe to reconnect.";throw;
             }
             answer=await Beat(true);
         }
@@ -239,8 +290,8 @@ public partial class Shell : Window
             case "Print queue": QueueView();break;
             case "Reports": Reports(); break;
             case "Help & support":
-                main.Children.Add(Text("1   Choose a printer and check its capabilities.\n2   Set your rates and supported options in Pricing.\n3   Display your Shop QR, then start accepting orders.\n4   Collect payment, approve the print and check the output before marking it ready.\n\nIf printing was interrupted, inspect the printer and Windows queue before reconciling. Never retry an uncertain job automatically.\n\nPrintPe 0.2.0"));
-                Btn(main, "Check for updates", async () => { var r = await api.Call("release"); MessageBox.Show("Installed 0.2.0   •   Available " + r["version"] + "\nUse the download page for manual updates."); });
+                main.Children.Add(Text("1   Choose a printer and check its capabilities.\n2   Set your rates and supported options in Pricing.\n3   Display your Shop QR, then start accepting orders.\n4   Collect payment, approve the print and check the output before marking it ready.\n\nIf printing was interrupted, inspect the printer and Windows queue before reconciling. Never retry an uncertain job automatically.\n\nPrintPe 0.2.1"));
+                Btn(main, "Check for updates", async () => { var r = await api.Call("release"); MessageBox.Show("Installed 0.2.1   •   Available " + r["version"] + "\nUse the download page for manual updates."); });
                 Btn(main, "Open support", () => Open(Api.Origin + "/support")); break;
             case "Dashboard":
                 main.Children.Add(Text("Monitor today’s orders, payments and fulfilment.",14,"#535353"));var actions = Row(main);Btn(actions,"Export CSV",()=>Export(Today()));Btn(actions,"View reports",()=>{ShowTab("Reports");return Task.CompletedTask;});
@@ -259,12 +310,17 @@ public partial class Shell : Window
     void Profile(bool create)
     {
         main.Children.Clear(); main.Children.Add(Text(create ? "Set up your shop" : "Shop details", 28, "#151515", true));
-        var c = Card(main); var s = model.Shop; var name = Field(c, "Shop name", s["name"]?.ToString() ?? ""); var owner = Field(c, "Owner", s["owner"]?.ToString() ?? "");
+        main.Children.Add(Text("Customers see your shop name, address and hours on your shop page.",14,"#53535B"));
+        var c = Card(main); var s = model.Shop;
+        c.Children.Add(Text("Business details",17,"#19191B",true));
+        var name = Field(c, "Shop name", s["name"]?.ToString() ?? ""); var owner = Field(c, "Owner", s["owner"]?.ToString() ?? "");
         var address = Field(c, "Address, city, state and PIN code", s["address"]?.ToString() ?? ""); var phone = Field(c, "Business phone (optional)", s["phone"]?.ToString() ?? "");
+        c = Card(main);
+        c.Children.Add(Text("Shop page and search",17,"#19191B",true));
         var username=s["slug"]==null?Field(c,"Website username · 3–32 letters, numbers or hyphens"):null;
         var city=Field(c,"City · shown in shop search",s["city"]?.ToString()??"");
         var hours=Field(c,"Opening hours · shown to customers",s["hours"]?.ToString()??"");
-        var invite=create?Field(c,new Uri(Api.Origin).IsLoopback?"Beta invitation · optional in local tests":"Beta invitation"):null;
+        var invite=create && !new Uri(Api.Origin).IsLoopback ? Field(c,"Beta invitation") : null;
         if(username!=null)Btn(c,"Check website availability",async()=>{
             var r=await api.Call("available",new{slug=username.Text});
             MessageBox.Show((bool)r["available"]!?"Available":"Already taken");
@@ -273,6 +329,10 @@ public partial class Shell : Window
         Btn(c, create ? "Register and choose printer" : "Save changes", async () =>
         {
             var slug=username?.Text.Trim().ToLowerInvariant();
+            if(string.IsNullOrWhiteSpace(name.Text)||string.IsNullOrWhiteSpace(owner.Text)||string.IsNullOrWhiteSpace(address.Text))
+                throw new Exception("Enter a shop name, owner and address.");
+            if(create && string.IsNullOrWhiteSpace(city.Text))throw new Exception("Enter the city customers will search for.");
+            if(invite!=null && string.IsNullOrWhiteSpace(invite.Text))throw new Exception("Enter your beta invitation to register this shop.");
             if(username!=null&&string.IsNullOrEmpty(slug))throw new Exception("Enter a website username.");
             if(!create&&username!=null)await api.Call("username",new{slug});
             await api.Call(create ? "register" : "settings", new { slug, city=city.Text.Trim(),hours=hours.Text.Trim(),invite=invite?.Text.Trim(),name = name.Text, owner = owner.Text, address = address.Text, phone = phone.Text, rates = s["rates"] });

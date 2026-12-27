@@ -23,19 +23,17 @@ export default async function Page({
       <>
         <h1>PrintPe for Windows</h1>
         <p>
-          Private pilot · Version 0.2.0 · Windows 10 (2004 or later) and Windows
+          Private pilot · Version 0.2.1 · Windows 10 (2004 or later) and Windows
           11, 64-bit
         </p>
         <section className="panel">
           <h2>Set up your print counter</h2>
           <p>
-            The Windows app defaults to the hosted site. While cloud setup is
-            pending, use Start PrintPe.cmd from the project folder to run the
-            local pilot with generated test files.
+            Close PrintPe before installing. Version 0.2.1 restores your saved sign-in and brings the existing window forward when you reopen the app.
           </p>
-          {release.size > 0 && (!process.env.VERCEL || process.env.NEXT_PUBLIC_INSTALLER_URL) ? (
+          {release.size > 0 ? (
             <>
-              <a className="btn" href={process.env.NEXT_PUBLIC_INSTALLER_URL || "/PrintPe-Setup.exe"} download>
+              <a className="btn" href={process.env.VERCEL ? "https://github.com/Boltastic/printpe/releases/download/v0.2.1-beta.1/PrintPe-Setup.exe" : "/PrintPe-Setup.exe"} download>
                 <Windows />
                 Download installer · {(release.size / 1048576).toFixed(1)} MB
               </a>
@@ -77,7 +75,7 @@ export default async function Page({
         />
         <h2 id="release">Release notes</h2>
         <p>
-          0.2.0 introduces shop QR codes, PDF and image uploads, counter
+          0.2.1 fixes repeated sign-in prompts and duplicate windows. It supports counter
           payments and Windows queue submission. Physical printer compatibility
           and mobile-data access are awaiting field tests.
         </p>

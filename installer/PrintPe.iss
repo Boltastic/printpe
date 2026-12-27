@@ -4,7 +4,7 @@
 [Setup]
 AppId={{661460BF-D53F-4969-9C7D-07A430490F28}
 AppName=PrintPe
-AppVersion=0.2.0
+AppVersion=0.2.1
 AppPublisher=PrintPe
 DefaultDirName={localappdata}\Programs\PrintPe
 DefaultGroupName=PrintPe
@@ -24,7 +24,7 @@ CreateUninstallRegKey=not IsTestInstall
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=no
-VersionInfoVersion=0.2.0.0
+VersionInfoVersion=0.2.1.0
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 Name: "startup"; Description: "Launch PrintPe on sign-in"; Flags: unchecked

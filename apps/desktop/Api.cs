@@ -56,8 +56,16 @@ public sealed class Api
         Save();
     }
     public async Task Reset(string email) {await Configure();await Read(await client.PostAsJsonAsync(AuthRoot + "sendOobCode?key=" + Key, new { requestType = "PASSWORD_RESET", email }));}
-    void Save() => File.WriteAllBytes(Vault, ProtectedData.Protect(Encoding.UTF8.GetBytes(Refresh), Encoding.UTF8.GetBytes(Origin), DataProtectionScope.CurrentUser));
-    public void Logout() { Token = Refresh = ""; File.Delete(Vault); }
+    readonly object sessionLock = new();
+    void Save()
+    {
+        var tmp=Vault+".tmp";
+        try {
+            File.WriteAllBytes(tmp, ProtectedData.Protect(Encoding.UTF8.GetBytes(Refresh), Encoding.UTF8.GetBytes(Origin), DataProtectionScope.CurrentUser));
+            File.Move(tmp,Vault,true);
+        } finally { File.Delete(tmp); }
+    }
+    public void Logout() { lock(sessionLock) { Token = Refresh = ""; expiry=default; File.Delete(Vault); } }
     public bool Restore() { if (!File.Exists(Vault)) return false; Refresh = Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(Vault), Encoding.UTF8.GetBytes(Origin), DataProtectionScope.CurrentUser)); return true; }
     public async Task<JsonNode> Call(string op, object? payload = null)
     {
@@ -65,8 +73,12 @@ public sealed class Api
         if (expiry < DateTime.UtcNow && Refresh != "")
         {
             var endpoint = (Local ? "http://127.0.0.1:9099/" : "https://") + "securetoken.googleapis.com/v1/token?key=" + Key;
-            var data = await Read(await client.PostAsync(endpoint, new FormUrlEncodedContent(new Dictionary<string, string> { { "grant_type", "refresh_token" }, { "refresh_token", Refresh } })));
-            Token = data["id_token"]!.ToString(); Refresh = data["refresh_token"]!.ToString(); expiry = DateTime.UtcNow.AddMinutes(50); Save();
+            var original=Refresh;
+            var data = await Read(await client.PostAsync(endpoint, new FormUrlEncodedContent(new Dictionary<string, string> { { "grant_type", "refresh_token" }, { "refresh_token", original } })));
+            lock(sessionLock) {
+                if(Refresh!=original)throw new OperationCanceledException("The active session changed.");
+                Token = data["id_token"]!.ToString(); Refresh = data["refresh_token"]!.ToString(); expiry = DateTime.UtcNow.AddMinutes(50); Save();
+            }
         }
         var body = payload == null ? new JsonObject() : JsonSerializer.SerializeToNode(payload)!.AsObject(); body["op"] = op;
         using var req = new HttpRequestMessage(HttpMethod.Post, Origin + "/api") { Content = JsonContent.Create(body) };

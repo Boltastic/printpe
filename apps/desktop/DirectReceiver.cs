@@ -23,7 +23,15 @@ public sealed class DirectReceiver(Api api) : IDisposable
         public readonly List<string> Digests = new();
         public bool Processing;
     }
-    public readonly string Id = Guid.NewGuid().ToString();
+    public readonly string Id = CounterId();
+    static string CounterId()
+    {
+        var path=Path.Combine(Api.Home,"counter-"+Hash(Encoding.UTF8.GetBytes(Api.Origin))+".id");
+        if(File.Exists(path) && Guid.TryParse(File.ReadAllText(path),out var saved))return saved.ToString();
+        var id=Guid.NewGuid().ToString();
+        File.WriteAllText(path,id);
+        return id;
+    }
     readonly Dictionary<string, Transfer> active = new();
     CoreWebView2Controller? controller;
     readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
