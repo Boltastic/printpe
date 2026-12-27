@@ -692,7 +692,16 @@ export async function dispatch(body, header = "") {
       e.message?.startsWith("The shop does")
     )
       return { status: 400, body: { error: e.message } };
-    console.error("Operation failed:", body?.op, e.code || e.name);
+    if (!dev && body?.op === "health") {
+      const credentials = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON || "{}");
+      const detail = String(e.details || e.message || "");
+      const reason = /disabled|has not been used/i.test(detail) ? "api-disabled"
+        : /database.*does not exist/i.test(detail) ? "missing-database"
+        : /insufficient permissions|permission denied/i.test(detail) ? "iam-denied" : "other";
+      console.error("Firestore check", e.code, reason,
+        credentials.project_id === "printpe1529" ? "expected-project" : "check-project",
+        credentials.client_email === "printpe-server@printpe1529.iam.gserviceaccount.com" ? "expected-account" : "check-account");
+    } else console.error("Operation failed:", body?.op, e.code || e.name);
     return {
       status: 500,
       body: { error: "Service unavailable. Please retry." },
